@@ -2,7 +2,6 @@ package invtweaks.config;
 
 import com.electronwill.nightconfig.core.CommentedConfig;
 import invtweaks.InvTweaksMod;
-import net.minecraft.ResourceLocationException;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.tags.TagKey;
@@ -40,9 +39,15 @@ public class Category {
         }
 
         String[] parts = clause.split(":", 2);
+        String argument = parts.length > 1 ? parts[1] : "";
         if (parts[0].equals("/tag")) {
-            TagKey<Item> itemKey = TagKey.create(BuiltInRegistries.ITEM.key(), ResourceLocation.parse(parts[1]));
-            TagKey<Block> blockKey = TagKey.create(BuiltInRegistries.BLOCK.key(), ResourceLocation.parse(parts[1]));
+            ResourceLocation tagId = ResourceLocation.tryParse(argument);
+            if (tagId == null) {
+                InvTweaksMod.LOGGER.warn("Invalid tag id, ignoring clause: {}", clause);
+                return Optional.empty();
+            }
+            TagKey<Item> itemKey = TagKey.create(BuiltInRegistries.ITEM.key(), tagId);
+            TagKey<Block> blockKey = TagKey.create(BuiltInRegistries.BLOCK.key(), tagId);
 
             return Optional.of(stack -> stack.is(itemKey) || (
                     stack.getItem() instanceof BlockItem blockItem
@@ -50,26 +55,25 @@ public class Category {
             );
         } else if (parts[0].equals("/instanceof") || parts[0].equals("/class")) { // use this for e.g. pickaxes
             try {
-                Class<?> clazz = Class.forName(parts[1]);
+                Class<?> clazz = Class.forName(argument);
                 if (parts[0].equals("/instanceof")) {
                     return Optional.of(st -> clazz.isInstance(st.getItem()));
                 } else {
                     return Optional.of(st -> st.getItem().getClass().equals(clazz));
                 }
-            } catch (ClassNotFoundException e) {
-                InvTweaksMod.LOGGER.warn("Class not found! Ignoring clause");
+            } catch (ClassNotFoundException | LinkageError e) {
+                InvTweaksMod.LOGGER.warn("Class not found, ignoring clause: {}", clause);
                 return Optional.empty();
             }
         } else if (parts[0].equals("/isFood")) {
             return Optional.of(stack -> stack.getFoodProperties(null) != null);
         } else { // default to standard item checking
-            try {
-                return Optional.of(
-                        st -> Objects.equals(BuiltInRegistries.ITEM.getKey(st.getItem()), ResourceLocation.parse(clause)));
-            } catch (ResourceLocationException e) {
-                InvTweaksMod.LOGGER.warn("Invalid item resource location found.");
+            ResourceLocation itemId = ResourceLocation.tryParse(clause);
+            if (itemId == null) {
+                InvTweaksMod.LOGGER.warn("Invalid item id, ignoring clause: {}", clause);
                 return Optional.empty();
             }
+            return Optional.of(st -> itemId.equals(BuiltInRegistries.ITEM.getKey(st.getItem())));
         }
     }
 

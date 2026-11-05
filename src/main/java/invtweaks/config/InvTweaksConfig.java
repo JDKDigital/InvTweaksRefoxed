@@ -4,6 +4,7 @@ import com.electronwill.nightconfig.core.UnmodifiableConfig;
 import com.electronwill.nightconfig.core.file.CommentedFileConfig;
 import com.electronwill.nightconfig.core.io.WritingMode;
 import com.google.common.collect.ImmutableMap;
+import invtweaks.InvTweaksMod;
 import invtweaks.network.PacketUpdateConfig;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.util.thread.BlockableEventLoop;
@@ -19,7 +20,9 @@ import net.neoforged.neoforge.common.util.LogicalSidedProvider;
 
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
+import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
 
 @EventBusSubscriber(bus = EventBusSubscriber.Bus.MOD)
@@ -48,7 +51,7 @@ public class InvTweaksConfig {
                                             BuiltInRegistries.ITEM.getKey(Items.POISONOUS_POTATO),
                                             BuiltInRegistries.ITEM.getKey(Items.PUFFERFISH))))
                     .put("torch", new Category(BuiltInRegistries.ITEM.getKey(Items.TORCH).toString()))
-                    .put("cheapBlocks", new Category("/tag:forge:cobblestone", "/tag:minecraft:dirt"))
+                    .put("cheapBlocks", new Category("/tag:c:cobblestones", "/tag:minecraft:dirt"))
                     .put("blocks", new Category("/instanceof:net.minecraft.world.item.BlockItem"))
                     .build();
     public static final List<String> DEFAULT_RAW_RULES = Arrays.asList("D /LOCKED", "A1-C9 /OTHER");
@@ -77,7 +80,7 @@ public class InvTweaksConfig {
                     .put("cy.jdkdigital.productivebees.container.gui.*", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
                     .put("cy.jdkdigital.productivetrees.inventory.screen.*", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
                     .put("com.stal111.forbidden_arcanus.client.gui.screen.*", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
-                    .put("aztech.modern_industrialization.*.gui.*Screen.java", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
+                    .put("aztech.modern_industrialization.*.gui.*Screen", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
                     .put("net.pedroksl.advanced_ae.client.gui.*", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
                     .put("tv.soaryn.xycraft.*", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
                     .put("com.mrbysco.forcecraft.menu.*", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
@@ -103,6 +106,7 @@ public class InvTweaksConfig {
     private static Ruleset COMPILED_RULES = DEFAULT_RULES;
     public static Map<String, ContOverride> IMS_CONT_OVERRIDES = new HashMap<>();
     private static Map<String, ContOverride> COMPILED_CONT_OVERRIDES = DEFAULT_CONT_OVERRIDES;
+    private static final Map<String, Optional<Pattern>> OVERRIDE_PATTERNS = new ConcurrentHashMap<>();
     private static boolean isDirty = false;
 
     static {
@@ -165,6 +169,7 @@ public class InvTweaksConfig {
                                     "sortRange = slots to sort",
                                     "E.g. sortRange = \"5,0-2\" sorts slots 5,0,1,2 in that order",
                                     "sortRange = \"\" disables sorting for that container",
+                                    "Built-in entries come back if deleted. To turn one off, keep its containerClass and remove its sortRange line",
                                     "Out-of-bound slots are ignored",
                                     "Omit sortRange to leave as default")
                             .defineList(
@@ -180,7 +185,7 @@ public class InvTweaksConfig {
         {
             builder.comment("Tweaks").push("tweaks");
 
-            ENABLE_DEBUG = builder.comment("Enable debug will log the name of the screens being opened").define("enableDebug", false);
+            ENABLE_DEBUG = builder.comment("Log the screen and menu class names whenever a GUI opens, for use in containerOverrides").define("enableDebug", false);
             ENABLE_AUTOREFILL = builder.comment("Enable auto-refill").define("autoRefill", true);
             ENABLE_QUICKVIEW =
                     builder
@@ -294,6 +299,13 @@ public class InvTweaksConfig {
         playerToContOverrides.put(ent.getUUID(), val);
     }
 
+    public static void clearPlayer(Player ent) {
+        playerToCats.remove(ent.getUUID());
+        playerToRules.remove(ent.getUUID());
+        playerAutoRefill.remove(ent.getUUID());
+        playerToContOverrides.remove(ent.getUUID());
+    }
+
     public static Map<String, Category> getPlayerCats(Player ent) {
         if (FMLEnvironment.dist.isClient()) {
             return getSelfCompiledCats();
@@ -326,13 +338,24 @@ public class InvTweaksConfig {
         if (map.containsKey(contClass)) {
             return map.get(contClass);
         }
-        for (String s : map.keySet()) {
-            var regex = Pattern.compile(s);
-            if (regex.matcher(screenClass).matches() || regex.matcher(contClass).matches()) {
-                return map.get(s);
+        for (Map.Entry<String, ContOverride> entry : map.entrySet()) {
+            Optional<Pattern> pattern = overridePattern(entry.getKey());
+            if (pattern.isPresent() && (pattern.get().matcher(screenClass).matches() || pattern.get().matcher(contClass).matches())) {
+                return entry.getValue();
             }
         }
         return null;
+    }
+
+    private static Optional<Pattern> overridePattern(String key) {
+        return OVERRIDE_PATTERNS.computeIfAbsent(key, k -> {
+            try {
+                return Optional.of(Pattern.compile(k));
+            } catch (PatternSyntaxException e) {
+                InvTweaksMod.LOGGER.warn("Invalid container override pattern, only the exact class name will match: {}", k);
+                return Optional.empty();
+            }
+        });
     }
 
     public static boolean isSortEnabled(boolean isPlayerSort) {
@@ -377,6 +400,7 @@ public class InvTweaksConfig {
                             subCfg.getOrElse("y", NO_POS_OVERRIDE),
                             subCfg.getOrElse("sortRange", NO_SPEC_OVERRIDE)));
         }
+        DEFAULT_CONT_OVERRIDES.forEach(res::putIfAbsent);
         return res;
     }
 }
