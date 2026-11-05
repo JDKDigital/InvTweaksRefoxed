@@ -21,8 +21,9 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.CreativeModeInventoryScreen;
 import net.minecraft.client.gui.screens.inventory.EffectRenderingInventoryScreen;
+import net.minecraft.client.resources.sounds.SimpleSoundInstance;
+import net.minecraft.sounds.SoundEvents;
 import net.minecraft.world.entity.HumanoidArm;
-import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.CraftingContainer;
 import net.minecraft.world.inventory.Slot;
@@ -57,6 +58,11 @@ public class ClientEvents {
         }
     }
 
+    private static void requestSortFromInput(boolean isPlayer, String screenClass) {
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+        requestSort(isPlayer, screenClass);
+    }
+
     //region onScreenEventInit
 
     public static @Nullable Slot getDefaultButtonPlacement(Collection<Slot> slots, Predicate<Slot> filter) {
@@ -75,8 +81,12 @@ public class ClientEvents {
     @SubscribeEvent
     public static void onScreenEventInit(ScreenEvent.Init.Post event) {
         if (event.getScreen() instanceof AbstractContainerScreen<?> screen && !(screen instanceof CreativeModeInventoryScreen)) {
+            if (InvTweaksConfig.isDebugEnabled()) {
+                InvTweaksMod.LOGGER.info("Opened screen {} with menu {}", screen.getClass().getName(), screen.getMenu().getClass().getName());
+            }
+
             // first, work with player inventory
-            Slot placement = getDefaultButtonPlacement(screen.getMenu().slots, slot -> slot.container instanceof Inventory);
+            Slot placement = getDefaultButtonPlacement(screen.getMenu().slots, Utils::isPlayerSlot);
             if (placement != null
                     && InvTweaksConfig.isSortEnabled(true)
                     && InvTweaksConfig.isButtonEnabled(true)) {
@@ -102,7 +112,7 @@ public class ClientEvents {
                     x = override.getX();
                     y = override.getY();
                 }
-                placement = getDefaultButtonPlacement(screen.getMenu().slots, slot -> !(slot.container instanceof Inventory || slot.container instanceof CraftingContainer));
+                placement = getDefaultButtonPlacement(screen.getMenu().slots, slot -> slot.isActive() && !(Utils.isPlayerSlot(slot) || slot.container instanceof CraftingContainer));
                 if (placement != null) {
                     if (x == InvTweaksConfig.NO_POS_OVERRIDE) {
                         x = placement.x + 17;
@@ -114,7 +124,8 @@ public class ClientEvents {
 
                 if (InvTweaksConfig.isSortEnabled(false)) {
                     try {
-                        if (InvTweaksConfig.isButtonEnabled(false)) {
+                        boolean hasButtonPosition = x != InvTweaksConfig.NO_POS_OVERRIDE && y != InvTweaksConfig.NO_POS_OVERRIDE;
+                        if (hasButtonPosition && InvTweaksConfig.isButtonEnabled(false)) {
                             event.addListener(new InvTweaksButtonSort(screen.getGuiLeft() + x, screen.getGuiTop() + y, btn -> requestSort(false, screen.getClass().getName())));
                         }
                         screensWithExtSort.add(screen);
@@ -147,24 +158,24 @@ public class ClientEvents {
                     InvTweaksConfig.isSortEnabled(true) &&
                     KeyMappings.SORT_PLAYER.isActiveAndMatches(InputConstants.getKey(event.getKeyCode(), event.getScanCode()))
             ) {
-                requestSort(true, screen.getClass().getName());
+                requestSortFromInput(true, screen.getClass().getName());
             }
             if (
                     InvTweaksConfig.isSortEnabled(false) &&
                     screensWithExtSort.contains(event.getScreen()) &&
                     KeyMappings.SORT_INVENTORY.isActiveAndMatches(InputConstants.getKey(event.getKeyCode(), event.getScanCode()))
             ) {
-                requestSort(false, screen.getClass().getName());
+                requestSortFromInput(false, screen.getClass().getName());
             }
 
             Slot slot = screen.getSlotUnderMouse();
             if (slot != null) {
-                boolean isPlayerSort = Utils.isPlayerContainer(slot.container, screen, Minecraft.getInstance().player);;
+                boolean isPlayerSort = Utils.isPlayerSlot(slot);
                 if (InvTweaksConfig.isSortEnabled(isPlayerSort)
                         && (isPlayerSort || screensWithExtSort.contains(event.getScreen()))
                         && KeyMappings.SORT_EITHER.isActiveAndMatches(
                                 InputConstants.getKey(event.getKeyCode(), event.getScanCode()))) {
-                    requestSort(isPlayerSort, screen.getClass().getName());
+                    requestSortFromInput(isPlayerSort, screen.getClass().getName());
                 }
             }
         }
@@ -188,9 +199,9 @@ public class ClientEvents {
                 if (Minecraft.getInstance().player != null && Minecraft.getInstance().player.hasInfiniteMaterials() && !slot.getItem().isEmpty()) {
                     return;
                 }
-                boolean isPlayerSort = Utils.isPlayerContainer(slot.container, screen, Minecraft.getInstance().player);
+                boolean isPlayerSort = Utils.isPlayerSlot(slot);
                 if (InvTweaksConfig.isSortEnabled(isPlayerSort) && (isPlayerSort || screensWithExtSort.contains(event.getScreen()))) {
-                    requestSort(isPlayerSort, screen.getClass().getName());
+                    requestSortFromInput(isPlayerSort, screen.getClass().getName());
                     event.setCanceled(true); // stop pick block event
                 }
             }

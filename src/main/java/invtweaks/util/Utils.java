@@ -4,18 +4,18 @@ import com.google.common.base.Equivalence;
 import com.google.common.collect.Streams;
 import it.unimi.dsi.fastutil.ints.IntArrays;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
-import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.world.Container;
 import net.minecraft.world.entity.player.Inventory;
-import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.items.IItemHandler;
 import net.neoforged.neoforge.items.ItemStackHandler;
+import net.neoforged.neoforge.items.SlotItemHandler;
 import net.neoforged.neoforge.items.wrapper.InvWrapper;
+import net.neoforged.neoforge.items.wrapper.PlayerInvWrapper;
+import net.neoforged.neoforge.items.wrapper.PlayerMainInvWrapper;
 
-import javax.annotation.Nullable;
 import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.*;
 import java.util.function.Supplier;
@@ -181,7 +181,12 @@ public class Utils {
     public static List<ItemStack> condensed(Iterable<ItemStack> iterable) {
         List<ItemStack> coll = collated(iterable, ArrayList::new);
         // TODO special handling for Nether Chests-esque mods?
-        ItemStackHandler stackBuffer = new ItemStackHandler(coll.size());
+        ItemStackHandler stackBuffer = new ItemStackHandler(coll.size()) {
+            @Override
+            public int getSlotLimit(int slot) {
+                return Integer.MAX_VALUE;
+            }
+        };
         int index = 0;
         for (ItemStack stack : coll) {
             stack = stack.copy();
@@ -195,16 +200,15 @@ public class Utils {
                 .collect(Collectors.toCollection(ArrayList::new));
     }
 
-
-    public static boolean isPlayerContainer(Container container, AbstractContainerScreen<?> screen, @Nullable Player player) {
-        Slot slot = screen.getSlotUnderMouse();
-        if (slot != null) {
-            if (slot.container instanceof InvWrapper invWrapper) {
-                return invWrapper.getInv() instanceof Inventory;
-            }
-            if (slot.container instanceof Inventory) {
-                return true;
-            }
+    public static boolean isPlayerSlot(Slot slot) {
+        if (slot.container instanceof Inventory) {
+            return true;
+        }
+        if (slot instanceof SlotItemHandler handlerSlot) {
+            IItemHandler handler = handlerSlot.getItemHandler();
+            return handler instanceof PlayerMainInvWrapper
+                    || handler instanceof PlayerInvWrapper
+                    || (handler instanceof InvWrapper invWrapper && invWrapper.getInv() instanceof Inventory);
         }
         return false;
     }

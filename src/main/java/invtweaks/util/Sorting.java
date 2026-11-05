@@ -19,9 +19,11 @@ import net.minecraft.world.inventory.AbstractContainerMenu;
 import net.minecraft.world.inventory.ClickType;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
+import net.neoforged.neoforge.items.IItemHandlerModifiable;
 import net.neoforged.neoforge.items.SlotItemHandler;
 import org.apache.commons.lang3.tuple.Pair;
 
+import javax.annotation.Nullable;
 import java.util.*;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -41,6 +43,10 @@ public class Sorting {
                             .<IntList>map(IntArrayList::new) // copy list to prevent modification
                             .orElseGet(IntArrayList::new);
             lockedSlots.addAll(Optional.ofNullable(rules.catToInventorySlots("/FROZEN")).orElse(IntLists.EMPTY_LIST));
+            player.containerMenu.slots.stream()
+                    .filter(slot -> Utils.isPlayerSlot(slot) && !slot.mayPickup(player))
+                    .mapToInt(Slot::getSlotIndex)
+                    .forEach(lockedSlots::add);
             lockedSlots.sort(null);
 
             if (player instanceof ServerPlayer serverPlayer) {
@@ -64,8 +70,8 @@ public class Sorting {
                                     .filter(idx -> 0 <= idx && idx < cont.slots.size())
                                     .mapToObj(cont.slots::get)
                                     : cont.slots.stream())
-                                    .filter(slot -> (slot instanceof SlotItemHandler || slot.container.getContainerSize() > 0) && !(slot.container instanceof Inventory))
-                                    .filter(slot -> slot.mayPickup(player) && (slot.mayPlace(slot.getItem()) || !slot.hasItem()))
+                                    .filter(slot -> (slot instanceof SlotItemHandler handlerSlot ? handlerSlot.getItemHandler() instanceof IItemHandlerModifiable : slot.container.getContainerSize() > 0) && !Utils.isPlayerSlot(slot))
+                                    .filter(slot -> slot.isActive() && slot.mayPickup(player) && (slot.mayPlace(slot.getItem()) || !slot.hasItem()))
                                     .collect(Collectors.toCollection(ArrayList::new));
 
                     if (player instanceof ServerPlayer serverPlayer) {
@@ -83,7 +89,7 @@ public class Sorting {
         MultiPlayerGameMode pc = Minecraft.getInstance().gameMode;
         Int2ObjectMap<Slot> indexToSlot =
                 player.containerMenu.slots.stream()
-                        .filter(slot -> slot.container instanceof Inventory)
+                        .filter(Utils::isPlayerSlot)
                         .filter(slot -> 0 <= slot.getSlotIndex() && slot.getSlotIndex() < 36)
                         .collect(
                                 Collectors.toMap(
@@ -241,35 +247,38 @@ public class Sorting {
     }
 
     public static void inventorySortServer(ServerPlayer serverPlayer, List<Slot> validSlots) {
-        if (!validSlots.iterator().hasNext()) return;
+        if (validSlots.isEmpty()) return;
         List<ItemStack> stacks = Utils.condensed(() -> validSlots.stream()
                 .map(Slot::getItem)
                 .filter(st -> !st.isEmpty())
                 .iterator());
         stacks.sort(Utils.FALLBACK_COMPARATOR);
 
+        List<Pair<Slot, ItemStack>> placements = new ArrayList<>();
         Iterator<Slot> slotIt = validSlots.iterator();
         for (ItemStack stack : stacks) {
-            Slot cur = null;
-            while (slotIt.hasNext() && !(cur = slotIt.next()).mayPlace(stack)) {
-                assert true;
-            }
-            if (cur == null || !cur.mayPlace(stack)) {
-                return; // nope right out of the sort
+            ItemStack remaining = stack.copy();
+            while (!remaining.isEmpty()) {
+                Slot cur = nextAcceptingSlot(slotIt, remaining);
+                if (cur == null) {
+                    return;
+                }
+                placements.add(Pair.of(cur, remaining.split(cur.getMaxStackSize(remaining))));
             }
         }
 
-        // execute sort
         validSlots.forEach(slot -> slot.set(ItemStack.EMPTY));
-        slotIt = validSlots.iterator();
-        for (ItemStack stack : stacks) {
-            Slot cur = null;
-            while (slotIt.hasNext() && !(cur = slotIt.next()).mayPlace(stack)) {
-                assert true;
+        placements.forEach(placement -> placement.getKey().set(placement.getValue()));
+    }
+
+    private static @Nullable Slot nextAcceptingSlot(Iterator<Slot> slotIt, ItemStack stack) {
+        while (slotIt.hasNext()) {
+            Slot slot = slotIt.next();
+            if (slot.mayPlace(stack) && slot.getMaxStackSize(stack) > 0) {
+                return slot;
             }
-            assert cur != null;
-            cur.set(stack);
         }
+        return null;
     }
 
     /**
