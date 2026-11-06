@@ -27,6 +27,10 @@ public class InvTweaksButton extends ExtendedButton {
                         && mouseY >= this.getY()
                         && mouseX < this.getX() + this.width
                         && mouseY < this.getY() + this.height;
-        graphics.blit(button, getX(), getY(), tx, ty + (isHovered ? 16 : 0), 14, 16);
+        graphics.blit(button, getX(), getY(), textureX(), ty + (isHovered ? 16 : 0), 14, 16);
+    }
+
+    protected int textureX() {
+        return tx;
     }
 }

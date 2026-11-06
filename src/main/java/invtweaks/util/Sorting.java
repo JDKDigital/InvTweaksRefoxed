@@ -31,60 +31,83 @@ import java.util.stream.IntStream;
 import java.util.stream.Stream;
 
 public class Sorting {
-    public static void executeSort(Player player, boolean isPlayerSort, String screenClass) {
+    public static void executeSort(Player player, boolean isPlayerSort, String screenClass, Comparator<ItemStack> order) {
         if (player != null && InvTweaksConfig.isDebugEnabled()) {
             InvTweaksMod.LOGGER.debug("screen: " + screenClass);
         }
         if (isPlayerSort) {
             Map<String, Category> cats = InvTweaksConfig.getPlayerCats(player);
             Ruleset rules = InvTweaksConfig.getPlayerRules(player);
-            IntList lockedSlots =
-                    Optional.ofNullable(rules.catToInventorySlots("/LOCKED"))
-                            .<IntList>map(IntArrayList::new) // copy list to prevent modification
-                            .orElseGet(IntArrayList::new);
-            lockedSlots.addAll(Optional.ofNullable(rules.catToInventorySlots("/FROZEN")).orElse(IntLists.EMPTY_LIST));
-            player.containerMenu.slots.stream()
-                    .filter(slot -> Utils.isPlayerSlot(slot) && !slot.mayPickup(player))
-                    .mapToInt(Slot::getSlotIndex)
-                    .forEach(lockedSlots::add);
-            lockedSlots.sort(null);
+            IntList lockedSlots = lockedPlayerSlots(player, rules);
 
             if (player instanceof ServerPlayer serverPlayer) {
-                playerSortServer(serverPlayer, cats, rules, lockedSlots);
+                playerSortServer(serverPlayer, cats, rules, lockedSlots, order);
             } else {
-                playerSortClient(player, cats, rules, lockedSlots);
+                playerSortClient(player, cats, rules, lockedSlots, order);
             }
         } else {
-            AbstractContainerMenu cont = player.containerMenu;
-
-            // check if an inventory is open
-            if (cont != player.inventoryMenu) {
-                ContOverride override = InvTweaksConfig.getPlayerContOverride(player, screenClass, cont.getClass().getName());
-                var isSortDisabled = Optional.ofNullable(override).filter(ContOverride::isSortDisabled).isPresent();
-
-                if (!isSortDisabled) {
-                    List<Slot> validSlots =
-                            (override != null && override.getSortRange() != null
-                                    ? override.getSortRange().intStream()
-                                    .filter(Objects::nonNull)
-                                    .filter(idx -> 0 <= idx && idx < cont.slots.size())
-                                    .mapToObj(cont.slots::get)
-                                    : cont.slots.stream())
-                                    .filter(slot -> (slot instanceof SlotItemHandler handlerSlot ? handlerSlot.getItemHandler() instanceof IItemHandlerModifiable : slot.container.getContainerSize() > 0) && !Utils.isPlayerSlot(slot))
-                                    .filter(slot -> slot.isActive() && slot.mayPickup(player) && (slot.mayPlace(slot.getItem()) || !slot.hasItem()))
-                                    .collect(Collectors.toCollection(ArrayList::new));
-
-                    if (player instanceof ServerPlayer serverPlayer) {
-                        inventorySortServer(serverPlayer, validSlots);
-                    } else {
-                        inventorySortClient(player, validSlots);
-                    }
+            List<Slot> validSlots = externalSlots(player, screenClass);
+            if (!validSlots.isEmpty()) {
+                if (player instanceof ServerPlayer serverPlayer) {
+                    inventorySortServer(serverPlayer, validSlots, order);
+                } else {
+                    inventorySortClient(player, validSlots, order);
                 }
             }
         }
     }
 
-    public static void playerSortClient(Player player, Map<String, Category> cats, Ruleset rules, IntList lockedSlots) {
+    public static Comparator<ItemStack> orderFromRanks(Player player, boolean isPlayerSort, List<Integer> ranks) {
+        List<ItemStack> stacks = isPlayerSort
+                ? player.getInventory().items
+                : player.containerMenu.slots.stream().map(Slot::getItem).toList();
+        Map<Equivalence.Wrapper<ItemStack>, Integer> rankOf = new HashMap<>();
+        for (int i = 0; i < Math.min(stacks.size(), ranks.size()); i++) {
+            ItemStack stack = stacks.get(i);
+            int rank = ranks.get(i);
+            if (!stack.isEmpty() && rank >= 0) {
+                rankOf.merge(Utils.STACKABLE.wrap(stack.copy()), rank, Math::min);
+            }
+        }
+        return Comparator.<ItemStack>comparingInt(stack -> rankOf.getOrDefault(Utils.STACKABLE.wrap(stack), Integer.MAX_VALUE))
+                .thenComparing(Utils.FALLBACK_COMPARATOR);
+    }
+
+    public static IntList lockedPlayerSlots(Player player, Ruleset rules) {
+        IntList lockedSlots =
+                Optional.ofNullable(rules.catToInventorySlots("/LOCKED"))
+                        .<IntList>map(IntArrayList::new)
+                        .orElseGet(IntArrayList::new);
+        lockedSlots.addAll(Optional.ofNullable(rules.catToInventorySlots("/FROZEN")).orElse(IntLists.EMPTY_LIST));
+        player.containerMenu.slots.stream()
+                .filter(slot -> Utils.isPlayerSlot(slot) && slot.hasItem() && !slot.mayPickup(player))
+                .mapToInt(Slot::getSlotIndex)
+                .forEach(lockedSlots::add);
+        lockedSlots.sort(null);
+        return lockedSlots;
+    }
+
+    public static List<Slot> externalSlots(Player player, String screenClass) {
+        AbstractContainerMenu cont = player.containerMenu;
+        if (cont == player.inventoryMenu) {
+            return List.of();
+        }
+        ContOverride override = InvTweaksConfig.getPlayerContOverride(player, screenClass, cont.getClass().getName());
+        if (override != null && override.isSortDisabled()) {
+            return List.of();
+        }
+        return (override != null && override.getSortRange() != null
+                ? override.getSortRange().intStream()
+                .filter(Objects::nonNull)
+                .filter(idx -> 0 <= idx && idx < cont.slots.size())
+                .mapToObj(cont.slots::get)
+                : cont.slots.stream())
+                .filter(slot -> (slot instanceof SlotItemHandler handlerSlot ? handlerSlot.getItemHandler() instanceof IItemHandlerModifiable : slot.container.getContainerSize() > 0) && !Utils.isPlayerSlot(slot))
+                .filter(slot -> slot.isActive() && slot.mayPickup(player) && (slot.mayPlace(slot.getItem()) || !slot.hasItem()))
+                .collect(Collectors.toCollection(ArrayList::new));
+    }
+
+    public static void playerSortClient(Player player, Map<String, Category> cats, Ruleset rules, IntList lockedSlots, Comparator<ItemStack> order) {
         Inventory inv = player.getInventory();
         MultiPlayerGameMode pc = Minecraft.getInstance().gameMode;
         Int2ObjectMap<Slot> indexToSlot =
@@ -114,7 +137,7 @@ public class Sorting {
         List<Equivalence.Wrapper<ItemStack>> stackWs =
                 new ArrayList<>(gatheredSlots.keySet());
         stackWs.sort(
-                Comparator.comparing(Equivalence.Wrapper::get, Utils.FALLBACK_COMPARATOR));
+                Comparator.comparing(Equivalence.Wrapper::get, order));
 
         for (Map.Entry<String, Category> ent : cats.entrySet()) {
             IntList specificRules = rules.catToInventorySlots(ent.getKey());
@@ -153,8 +176,9 @@ public class Sorting {
 
     }
 
-    public static void playerSortServer(ServerPlayer player, Map<String, Category> cats, Ruleset rules, IntList lockedSlots) {
+    public static void playerSortServer(ServerPlayer player, Map<String, Category> cats, Ruleset rules, IntList lockedSlots, Comparator<ItemStack> order) {
         Inventory inv = player.getInventory();
+        List<ItemStack> before = inv.items.stream().map(ItemStack::copy).toList();
 
         List<ItemStack> stacks =
                 Utils.condensed(
@@ -164,7 +188,7 @@ public class Sorting {
                                         .mapToObj(inv.items::get)
                                         .filter(st -> !st.isEmpty())
                                         .iterator());
-        stacks.sort(Utils.FALLBACK_COMPARATOR);
+        stacks.sort(order);
         stacks = new LinkedList<>(stacks);
 
         for (int i = 0; i < inv.items.size(); ++i) {
@@ -216,9 +240,16 @@ public class Sorting {
                 inv.items.set(idx, stacks.remove(0));
             }
         }
+
+        if (!Utils.totals(before).equals(Utils.totals(inv.items))) {
+            for (int i = 0; i < before.size(); i++) {
+                inv.items.set(i, before.get(i).copy());
+            }
+            InvTweaksMod.LOGGER.warn("Player sort for {} would have changed item counts, restored the inventory", player.getName().getString());
+        }
     }
 
-    public static void inventorySortClient(Player player, List<Slot> validSlots) {
+    public static void inventorySortClient(Player player, List<Slot> validSlots, Comparator<ItemStack> order) {
 
         MultiPlayerGameMode pc = Minecraft.getInstance().gameMode;
         Map<Equivalence.Wrapper<ItemStack>, Set<Slot>> gatheredSlots =
@@ -229,7 +260,7 @@ public class Sorting {
         List<Equivalence.Wrapper<ItemStack>> stackWs =
                 new ArrayList<>(gatheredSlots.keySet());
         stackWs.sort(
-                Comparator.comparing(Equivalence.Wrapper::get, Utils.FALLBACK_COMPARATOR));
+                Comparator.comparing(Equivalence.Wrapper::get, order));
 
         ListIterator<Slot> toIt = validSlots.listIterator();
         for (Equivalence.Wrapper<ItemStack> stackW : stackWs) {
@@ -246,13 +277,13 @@ public class Sorting {
         }
     }
 
-    public static void inventorySortServer(ServerPlayer serverPlayer, List<Slot> validSlots) {
+    public static void inventorySortServer(ServerPlayer serverPlayer, List<Slot> validSlots, Comparator<ItemStack> order) {
         if (validSlots.isEmpty()) return;
         List<ItemStack> stacks = Utils.condensed(() -> validSlots.stream()
                 .map(Slot::getItem)
                 .filter(st -> !st.isEmpty())
                 .iterator());
-        stacks.sort(Utils.FALLBACK_COMPARATOR);
+        stacks.sort(order);
 
         List<Pair<Slot, ItemStack>> placements = new ArrayList<>();
         Iterator<Slot> slotIt = validSlots.iterator();
@@ -267,8 +298,13 @@ public class Sorting {
             }
         }
 
+        List<ItemStack> before = Utils.snapshot(validSlots);
         validSlots.forEach(slot -> slot.set(ItemStack.EMPTY));
         placements.forEach(placement -> placement.getKey().set(placement.getValue()));
+        if (Utils.restoreIfChanged(validSlots, before)) {
+            InvTweaksMod.LOGGER.warn("Container sort for {} in {} would have changed item counts, restored the container",
+                    serverPlayer.getName().getString(), serverPlayer.containerMenu.getClass().getName());
+        }
     }
 
     private static @Nullable Slot nextAcceptingSlot(Iterator<Slot> slotIt, ItemStack stack) {

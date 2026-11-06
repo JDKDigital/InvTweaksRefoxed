@@ -49,6 +49,30 @@ public class Utils {
     public static final Comparator<ItemStack> FALLBACK_COMPARATOR =
             Comparator.comparing(is -> BuiltInRegistries.ITEM.getKey(is.getItem()));
 
+    public static Map<Equivalence.Wrapper<ItemStack>, Long> totals(Collection<ItemStack> stacks) {
+        Map<Equivalence.Wrapper<ItemStack>, Long> result = new HashMap<>();
+        for (ItemStack stack : stacks) {
+            if (!stack.isEmpty()) {
+                result.merge(STACKABLE.wrap(stack.copyWithCount(1)), (long) stack.getCount(), Long::sum);
+            }
+        }
+        return result;
+    }
+
+    public static List<ItemStack> snapshot(List<Slot> slots) {
+        return slots.stream().map(slot -> slot.getItem().copy()).toList();
+    }
+
+    public static boolean restoreIfChanged(List<Slot> slots, List<ItemStack> before) {
+        if (totals(before).equals(totals(slots.stream().map(Slot::getItem).toList()))) {
+            return false;
+        }
+        for (int i = 0; i < slots.size(); i++) {
+            slots.get(i).set(before.get(i).copy());
+        }
+        return true;
+    }
+
     public static int gridToPlayerSlot(int row, int col) {
         if (row < 0 || row >= 4 || col < 0 || col >= 9) {
             throw new IllegalArgumentException("Invalid coordinates (" + row + ", " + col + ")");

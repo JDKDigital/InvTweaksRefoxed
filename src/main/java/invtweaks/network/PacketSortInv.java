@@ -2,6 +2,7 @@ package invtweaks.network;
 
 import invtweaks.InvTweaksMod;
 import invtweaks.util.Sorting;
+import invtweaks.util.Utils;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
@@ -41,7 +42,7 @@ public class PacketSortInv implements CustomPacketPayload, IPayloadHandler<Packe
 
     @Override
     public void handle(PacketSortInv payload, IPayloadContext context) {
-        context.enqueueWork(() -> Sorting.executeSort(context.player(), payload.isPlayer, payload.screenName))
+        context.enqueueWork(() -> Sorting.executeSort(context.player(), payload.isPlayer, payload.screenName, Utils.FALLBACK_COMPARATOR))
             .exceptionally(e -> {
                 InvTweaksMod.LOGGER.error("Failed to sort inventory", e);
                 return null;

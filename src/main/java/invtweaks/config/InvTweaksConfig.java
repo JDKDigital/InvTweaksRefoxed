@@ -65,7 +65,7 @@ public class InvTweaksConfig {
                     .put("com.github.glodblock.epp.client.gui.*", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
                     .put("org.cyclops.integrateddynamics.inventory.container.*", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
                     .put("org.cyclops.integratedterminals.inventory.container.ContainerTerminalStoragePart", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
-                    .put("com.refinedmods.refinedstorage.screen.*", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
+                    .put("com.refinedmods.refinedstorage.*", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
                     .put("net.p3pp3rf1y.sophisticatedbackpacks.common.gui.BackpackContainer", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
                     .put("net.p3pp3rf1y.sophisticatedstorage.common.gui.StorageContainerMenu", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
                     .put("tfar.craftingstation.CraftingStationMenu", new ContOverride(NO_POS_OVERRIDE, NO_POS_OVERRIDE, ""))
@@ -97,6 +97,9 @@ public class InvTweaksConfig {
     private static final ModConfigSpec.BooleanValue ENABLE_QUICKVIEW;
     private static final ModConfigSpec.IntValue ENABLE_SORT;
     private static final ModConfigSpec.IntValue ENABLE_BUTTONS;
+    private static final ModConfigSpec.BooleanValue ENABLE_QUICK_STACK;
+    private static final ModConfigSpec.BooleanValue ENABLE_THROW_ALL;
+    private static final ModConfigSpec.EnumValue<SortOrder> SORT_ORDER;
     private static final ModConfigSpec.ConfigValue<List<? extends UnmodifiableConfig>> CONT_OVERRIDES;
     private static final Map<UUID, Map<String, Category>> playerToCats = new HashMap<>();
     private static final Map<UUID, Ruleset> playerToRules = new HashMap<>();
@@ -159,6 +162,15 @@ public class InvTweaksConfig {
                                     "CATEGORY = /OTHER covers all remaining items after other rules are exhausted")
                             .defineList("rules", DEFAULT_RAW_RULES, obj -> obj instanceof String);
 
+            SORT_ORDER =
+                    builder
+                            .comment(
+                                    "Order of items within a category, in /OTHER slots and in containers",
+                                    "CREATIVE = creative inventory tab order, then item name",
+                                    "NAME = item name",
+                                    "MOD = mod, then item name")
+                            .defineEnum("sortOrder", SortOrder.CREATIVE);
+
             CONT_OVERRIDES =
                     builder
                             .comment(
@@ -208,6 +220,21 @@ public class InvTweaksConfig {
                                     "2 = buttons for external sorting only",
                                     "3 = all buttons enabled (default)")
                             .defineInRange("enableButtons", 3, 0, 3);
+            ENABLE_QUICK_STACK =
+                    builder
+                            .comment(
+                                    "Show quick stack buttons next to the player and container inventories",
+                                    "Clicking moves items into the other inventory, if that inventory already holds the same item",
+                                    "Shift-clicking moves everything that fits",
+                                    "/LOCKED and /FROZEN slots are left alone")
+                            .define("quickStack", true);
+            ENABLE_THROW_ALL =
+                    builder
+                            .comment(
+                                    "Ctrl+Shift+drop key over an item throws every stack of that item from the same inventory",
+                                    "/LOCKED and /FROZEN slots are left alone, except the stack under the cursor",
+                                    "Inactive when Inventory Essentials is installed, which has its own bulk drop on the same keys")
+                            .define("throwAll", true);
 
             builder.pop();
         }
@@ -374,6 +401,21 @@ public class InvTweaksConfig {
         return ENABLE_QUICKVIEW.get();
     }
 
+    public static boolean isQuickStackEnabled() {
+        return ENABLE_QUICK_STACK.get();
+    }
+
+    public static boolean isThrowAllEnabled() {
+        return ENABLE_THROW_ALL.get();
+    }
+
+    public static SortOrder getSortOrder() {
+        return SORT_ORDER.get();
+    }
+
+    public static void setSortOrder(SortOrder order) {
+        SORT_ORDER.set(order);
+    }
     public static boolean isDebugEnabled() {
         return CLIENT_CONFIG.isLoaded() && ENABLE_DEBUG.get();
     }

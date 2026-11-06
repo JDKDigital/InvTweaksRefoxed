@@ -7,10 +7,16 @@ import invtweaks.InvTweaksMod;
 import invtweaks.config.ContOverride;
 import invtweaks.config.InvTweaksConfig;
 import invtweaks.config.Ruleset;
+import invtweaks.gui.InvTweaksButtonQuickStack;
 import invtweaks.gui.InvTweaksButtonSort;
+import invtweaks.network.PacketQuickStack;
 import invtweaks.network.PacketSortInv;
+import invtweaks.network.PacketSortOrdered;
+import invtweaks.util.ClientSortOrder;
 import invtweaks.util.ClientUtils;
+import invtweaks.util.QuickStack;
 import invtweaks.util.Sorting;
+import invtweaks.util.ThrowAll;
 import invtweaks.util.Utils;
 import it.unimi.dsi.fastutil.ints.IntArrayList;
 import it.unimi.dsi.fastutil.ints.IntList;
@@ -51,10 +57,25 @@ public class ClientEvents {
     public static final int MIN_SLOTS = 9;
 
     private static void requestSort(boolean isPlayer, String screenClass) {
-        if (ClientUtils.serverConnectionExists()) {
+        Player player = ClientUtils.safeGetPlayer();
+        if (player == null) {
+            return;
+        }
+        if (ClientUtils.serverHasChannel(PacketSortOrdered.TYPE)) {
+            PacketDistributor.sendToServer(new PacketSortOrdered(isPlayer, screenClass, ClientSortOrder.ranks(player, isPlayer)));
+        } else if (ClientUtils.serverConnectionExists()) {
             PacketDistributor.sendToServer(new PacketSortInv(isPlayer, screenClass));
         } else {
-            Sorting.executeSort(ClientUtils.safeGetPlayer(), isPlayer, screenClass);
+            Sorting.executeSort(player, isPlayer, screenClass, ClientSortOrder.comparator());
+        }
+    }
+
+    private static void requestQuickStack(boolean fromPlayer, String screenClass) {
+        boolean moveAll = ClientUtils.isQuickStackAllDown();
+        if (ClientUtils.serverHasChannel(PacketQuickStack.TYPE)) {
+            PacketDistributor.sendToServer(new PacketQuickStack(fromPlayer, moveAll, screenClass));
+        } else {
+            QuickStack.execute(ClientUtils.safeGetPlayer(), fromPlayer, moveAll, screenClass);
         }
     }
 
@@ -85,17 +106,21 @@ public class ClientEvents {
                 InvTweaksMod.LOGGER.info("Opened screen {} with menu {}", screen.getClass().getName(), screen.getMenu().getClass().getName());
             }
 
+            String screenClass = screen.getClass().getName();
+
             // first, work with player inventory
-            Slot placement = getDefaultButtonPlacement(screen.getMenu().slots, Utils::isPlayerSlot);
-            if (placement != null
+            Slot playerPlacement = getDefaultButtonPlacement(screen.getMenu().slots, Utils::isPlayerSlot);
+            boolean hasPlayerSortButton = false;
+            if (playerPlacement != null
                     && InvTweaksConfig.isSortEnabled(true)
                     && InvTweaksConfig.isButtonEnabled(true)) {
                 try {
                     event.addListener(
                             new InvTweaksButtonSort(
-                                    screen.getGuiLeft() + placement.x + 17,
-                                    screen.getGuiTop() + placement.y,
-                                    btn -> requestSort(true, screen.getClass().getName())));
+                                    screen.getGuiLeft() + playerPlacement.x + 17,
+                                    screen.getGuiTop() + playerPlacement.y,
+                                    btn -> requestSort(true, screenClass)));
+                    hasPlayerSortButton = true;
                 } catch (Exception e) {
                     Throwables.throwIfUnchecked(e);
                     throw new RuntimeException(e);
@@ -112,7 +137,7 @@ public class ClientEvents {
                     x = override.getX();
                     y = override.getY();
                 }
-                placement = getDefaultButtonPlacement(screen.getMenu().slots, slot -> slot.isActive() && !(Utils.isPlayerSlot(slot) || slot.container instanceof CraftingContainer));
+                Slot placement = getDefaultButtonPlacement(screen.getMenu().slots, slot -> slot.isActive() && !(Utils.isPlayerSlot(slot) || slot.container instanceof CraftingContainer));
                 if (placement != null) {
                     if (x == InvTweaksConfig.NO_POS_OVERRIDE) {
                         x = placement.x + 17;
@@ -122,16 +147,33 @@ public class ClientEvents {
                     }
                 }
 
+                boolean hasButtonPosition = x != InvTweaksConfig.NO_POS_OVERRIDE && y != InvTweaksConfig.NO_POS_OVERRIDE;
+                boolean hasExtSortButton = false;
                 if (InvTweaksConfig.isSortEnabled(false)) {
                     try {
-                        boolean hasButtonPosition = x != InvTweaksConfig.NO_POS_OVERRIDE && y != InvTweaksConfig.NO_POS_OVERRIDE;
                         if (hasButtonPosition && InvTweaksConfig.isButtonEnabled(false)) {
-                            event.addListener(new InvTweaksButtonSort(screen.getGuiLeft() + x, screen.getGuiTop() + y, btn -> requestSort(false, screen.getClass().getName())));
+                            event.addListener(new InvTweaksButtonSort(screen.getGuiLeft() + x, screen.getGuiTop() + y, btn -> requestSort(false, screenClass)));
+                            hasExtSortButton = true;
                         }
                         screensWithExtSort.add(screen);
                     } catch (Exception e) {
                         Throwables.throwIfUnchecked(e);
                         throw new RuntimeException(e);
+                    }
+                }
+
+                if (hasButtonPosition && InvTweaksConfig.isQuickStackEnabled()) {
+                    event.addListener(new InvTweaksButtonQuickStack(
+                            screen.getGuiLeft() + x,
+                            screen.getGuiTop() + y + (hasExtSortButton ? 18 : 0),
+                            false,
+                            btn -> requestQuickStack(false, screenClass)));
+                    if (playerPlacement != null) {
+                        event.addListener(new InvTweaksButtonQuickStack(
+                                screen.getGuiLeft() + playerPlacement.x + 17,
+                                screen.getGuiTop() + playerPlacement.y + (hasPlayerSortButton ? 18 : 0),
+                                true,
+                                btn -> requestQuickStack(true, screenClass)));
                     }
                 }
             }
@@ -154,6 +196,17 @@ public class ClientEvents {
     @SubscribeEvent
     public static void onKeyPressed(ScreenEvent.KeyPressed.Pre event) {
         if (event.getScreen() instanceof AbstractContainerScreen<?> screen && !(screen instanceof CreativeModeInventoryScreen) && !(screen.getFocused() instanceof EditBox) && !isJEIKeyboardActive()) {
+            if (InvTweaksConfig.isThrowAllEnabled()
+                    && !ThrowAll.isHandledElsewhere()
+                    && Screen.hasControlDown() && Screen.hasShiftDown()
+                    && Minecraft.getInstance().options.keyDrop.matches(event.getKeyCode(), event.getScanCode())) {
+                Slot hovered = screen.getSlotUnderMouse();
+                Player player = Minecraft.getInstance().player;
+                if (hovered != null && player != null && ThrowAll.execute(player, hovered, screen.getClass().getName())) {
+                    event.setCanceled(true);
+                    return;
+                }
+            }
             if (
                     InvTweaksConfig.isSortEnabled(true) &&
                     KeyMappings.SORT_PLAYER.isActiveAndMatches(InputConstants.getKey(event.getKeyCode(), event.getScanCode()))
