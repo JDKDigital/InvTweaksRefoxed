@@ -1,0 +1,16 @@
+modLoader = "javafml"
+loaderVersion = "[4,)"
+license = "All rights reserved"
+
+[[mods]]
+modId = "invtweakstest"
+version = "1.0.0"
+displayName = "Inventory Tweaks Test Harness"
+description = "Dev-only test harness for Inventory Tweaks"
+
+[[dependencies.invtweakstest]]
+modId = "neoforge"
+type = "required"
+versionRange = "[21.1,)"
+ordering = "NONE"
+side = "BOTH"

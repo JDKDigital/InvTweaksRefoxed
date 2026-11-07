@@ -21,6 +21,9 @@ build
 eclipse
 runs
 run
+run-testserver
+run-testserver-clientonly
+run-bot
 
 # Files from Forge MDK
 forge*changelog.txt
