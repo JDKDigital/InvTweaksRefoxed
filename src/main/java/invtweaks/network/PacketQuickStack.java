@@ -6,11 +6,11 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 public record PacketQuickStack(boolean fromPlayer, boolean moveAll, String screenClass) implements CustomPacketPayload {
-    public static final Type<PacketQuickStack> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(InvTweaksMod.MODID, "packet_quick_stack"));
+    public static final Type<PacketQuickStack> TYPE = new Type<>(Identifier.fromNamespaceAndPath(InvTweaksMod.MODID, "packet_quick_stack"));
     public static final StreamCodec<ByteBuf, PacketQuickStack> CODEC = StreamCodec.composite(
             ByteBufCodecs.BOOL, PacketQuickStack::fromPlayer,
             ByteBufCodecs.BOOL, PacketQuickStack::moveAll,

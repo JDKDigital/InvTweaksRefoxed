@@ -3,117 +3,98 @@ package invtweaks.network;
 import com.electronwill.nightconfig.core.CommentedConfig;
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
 import invtweaks.InvTweaksMod;
+import invtweaks.config.Category;
 import invtweaks.config.InvTweaksConfig;
 import invtweaks.config.Ruleset;
-import net.minecraft.network.RegistryFriendlyByteBuf;
+import net.minecraft.network.FriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
-import net.neoforged.neoforge.network.handling.IPayloadHandler;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.List;
 
-public class PacketUpdateConfig implements CustomPacketPayload, IPayloadHandler<PacketUpdateConfig>
-{
-    public static final Type<PacketUpdateConfig> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(InvTweaksMod.MODID, "packet_update_config"));
-    public static final StreamCodec<RegistryFriendlyByteBuf, PacketUpdateConfig> CODEC = new StreamCodec<>()
-    {
-        @Override
-        public PacketUpdateConfig decode(RegistryFriendlyByteBuf buff) {
-            return new PacketUpdateConfig(buff);
+public record PacketUpdateConfig(
+        List<UnmodifiableConfig> cats,
+        List<String> rules,
+        List<UnmodifiableConfig> contOverrides,
+        boolean autoRefill,
+        List<String> autoRefillExclude) implements CustomPacketPayload {
+    private static final int MAX_STRING = 32767;
+
+    public static final Type<PacketUpdateConfig> TYPE = new Type<>(Identifier.fromNamespaceAndPath(InvTweaksMod.MODID, "packet_update_config"));
+    public static final StreamCodec<FriendlyByteBuf, PacketUpdateConfig> CODEC = StreamCodec.of(PacketUpdateConfig::encode, PacketUpdateConfig::decode);
+
+    private static void encode(FriendlyByteBuf buf, PacketUpdateConfig packet) {
+        buf.writeVarInt(packet.cats.size());
+        for (UnmodifiableConfig cat : packet.cats) {
+            buf.writeUtf(cat.getOrElse("name", ""));
+            writeStrings(buf, cat.getOrElse("spec", List.of()));
         }
-
-        @Override
-        public void encode(RegistryFriendlyByteBuf buffer, PacketUpdateConfig packetUpdateConfig) {
-            buffer.writeVarInt(packetUpdateConfig.cats.size());
-            for (UnmodifiableConfig subCfg : packetUpdateConfig.cats) {
-                buffer.writeUtf(subCfg.getOrElse("name", ""));
-                List<String> spec = subCfg.getOrElse("spec", Collections.emptyList());
-                buffer.writeVarInt(spec.size());
-                for (String subSpec : spec) {
-                    buffer.writeUtf(subSpec);
-                }
-            }
-            buffer.writeVarInt(packetUpdateConfig.rules.size());
-            for (String subRule : packetUpdateConfig.rules) {
-                buffer.writeUtf(subRule);
-            }
-            buffer.writeVarInt(packetUpdateConfig.contOverrides.size());
-            for (UnmodifiableConfig contOverride : packetUpdateConfig.contOverrides) {
-                buffer.writeUtf(contOverride.getOrElse("containerClass", ""));
-                int x = contOverride.getIntOrElse("x", InvTweaksConfig.NO_POS_OVERRIDE);
-                int y = contOverride.getIntOrElse("y", InvTweaksConfig.NO_POS_OVERRIDE);
-                buffer.writeInt(x).writeInt(y);
-                buffer.writeUtf(contOverride.getOrElse("sortRange", InvTweaksConfig.NO_SPEC_OVERRIDE));
-            }
-            buffer.writeBoolean(packetUpdateConfig.autoRefill);
+        writeStrings(buf, packet.rules);
+        buf.writeVarInt(packet.contOverrides.size());
+        for (UnmodifiableConfig override : packet.contOverrides) {
+            buf.writeUtf(override.getOrElse("containerClass", ""));
+            buf.writeInt(override.getIntOrElse("x", InvTweaksConfig.NO_POS_OVERRIDE));
+            buf.writeInt(override.getIntOrElse("y", InvTweaksConfig.NO_POS_OVERRIDE));
+            buf.writeUtf(override.getOrElse("sortRange", InvTweaksConfig.NO_SPEC_OVERRIDE));
         }
-    };
-
-    private final List<UnmodifiableConfig> cats;
-    private final List<String> rules;
-    private final List<UnmodifiableConfig> contOverrides;
-    private final boolean autoRefill;
-
-    @SuppressWarnings("unused")
-    public PacketUpdateConfig() {
-        this(Collections.emptyList(), Collections.emptyList(), Collections.emptyList(), false);
+        buf.writeBoolean(packet.autoRefill);
+        writeStrings(buf, packet.autoRefillExclude);
     }
 
-    public PacketUpdateConfig(List<UnmodifiableConfig> cats, List<String> rules, List<UnmodifiableConfig> contOverrides, boolean autoRefill) {
-        this.cats = cats;
-        this.rules = rules;
-        this.contOverrides = contOverrides;
-        this.autoRefill = autoRefill;
+    private static PacketUpdateConfig decode(FriendlyByteBuf buf) {
+        List<UnmodifiableConfig> cats = new ArrayList<>();
+        int catCount = buf.readVarInt();
+        for (int i = 0; i < catCount; ++i) {
+            CommentedConfig cat = CommentedConfig.inMemory();
+            cat.set("name", buf.readUtf(MAX_STRING));
+            cat.set("spec", readStrings(buf));
+            cats.add(cat);
+        }
+        List<String> rules = readStrings(buf);
+        List<UnmodifiableConfig> contOverrides = new ArrayList<>();
+        int overrideCount = buf.readVarInt();
+        for (int i = 0; i < overrideCount; ++i) {
+            CommentedConfig override = CommentedConfig.inMemory();
+            override.set("containerClass", buf.readUtf(MAX_STRING));
+            override.set("x", buf.readInt());
+            override.set("y", buf.readInt());
+            override.set("sortRange", buf.readUtf(MAX_STRING));
+            contOverrides.add(override);
+        }
+        boolean autoRefill = buf.readBoolean();
+        List<String> autoRefillExclude = readStrings(buf);
+        return new PacketUpdateConfig(cats, rules, contOverrides, autoRefill, autoRefillExclude);
     }
 
-    public PacketUpdateConfig(RegistryFriendlyByteBuf buf) {
-        this.cats = new ArrayList<>();
-        int catsSize = buf.readVarInt();
-        for (int i = 0; i < catsSize; ++i) {
-            CommentedConfig subCfg = CommentedConfig.inMemory();
-            subCfg.set("name", buf.readUtf(32767));
-            List<String> spec = new ArrayList<>();
-            int specSize = buf.readVarInt();
-            for (int j = 0; j < specSize; ++j) {
-                spec.add(buf.readUtf(32767));
-            }
-            subCfg.set("spec", spec);
-            cats.add(subCfg);
-        }
-        this.rules = new ArrayList<>();
-        int rulesSize = buf.readVarInt();
-        for (int i = 0; i < rulesSize; ++i) {
-            rules.add(buf.readUtf(32767));
-        }
-        this.contOverrides = new ArrayList<>();
-        int contOverridesSize = buf.readVarInt();
-        for (int i = 0; i < contOverridesSize; ++i) {
-            CommentedConfig contOverride = CommentedConfig.inMemory();
-            contOverride.set("containerClass", buf.readUtf(32767));
-            contOverride.set("x", buf.readInt());
-            contOverride.set("y", buf.readInt());
-            contOverride.set("sortRange", buf.readUtf(32767));
-            contOverrides.add(contOverride);
-        }
-        this.autoRefill = buf.readBoolean();
+    private static void writeStrings(FriendlyByteBuf buf, List<String> strings) {
+        buf.writeVarInt(strings.size());
+        strings.forEach(buf::writeUtf);
     }
 
-    @Override
-    public void handle(PacketUpdateConfig packet, IPayloadContext ctx) {
-        ctx.enqueueWork(() -> {
-            InvTweaksConfig.setPlayerCats(ctx.player(), InvTweaksConfig.cfgToCompiledCats(packet.cats));
-            InvTweaksConfig.setPlayerRules(ctx.player(), new Ruleset(packet.rules));
-            InvTweaksConfig.setPlayerAutoRefill(ctx.player(), packet.autoRefill);
-            InvTweaksConfig.setPlayerContOverrides(ctx.player(), InvTweaksConfig.cfgToCompiledContOverrides(packet.contOverrides));
-        });
+    private static List<String> readStrings(FriendlyByteBuf buf) {
+        int count = buf.readVarInt();
+        List<String> strings = new ArrayList<>();
+        for (int i = 0; i < count; ++i) {
+            strings.add(buf.readUtf(MAX_STRING));
+        }
+        return strings;
     }
 
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
+    }
+
+    public static void handle(PacketUpdateConfig packet, IPayloadContext context) {
+        context.enqueueWork(() -> {
+            InvTweaksConfig.setPlayerCats(context.player(), InvTweaksConfig.cfgToCompiledCats(packet.cats));
+            InvTweaksConfig.setPlayerRules(context.player(), new Ruleset(packet.rules));
+            InvTweaksConfig.setPlayerAutoRefill(context.player(), packet.autoRefill);
+            InvTweaksConfig.setPlayerAutoRefillExclude(context.player(), new Category(packet.autoRefillExclude));
+            InvTweaksConfig.setPlayerContOverrides(context.player(), InvTweaksConfig.cfgToCompiledContOverrides(packet.contOverrides));
+        });
     }
 }

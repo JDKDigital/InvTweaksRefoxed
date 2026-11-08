@@ -10,16 +10,19 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
 import net.minecraft.client.gui.screens.inventory.InventoryScreen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.player.LocalPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.CreativeModeTabSearchRegistry;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import net.neoforged.neoforge.network.PacketDistributor;
+import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -27,9 +30,12 @@ import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
+import org.lwjgl.glfw.GLFW;
+
 @EventBusSubscriber(modid = InvTweaksTestMod.MODID, value = Dist.CLIENT)
 public final class BotClient {
     static final boolean ENABLED = Boolean.getBoolean("ittest.bot");
+    private static final KeyEvent PRESS = new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0);
     private static final boolean CLIENT_ONLY = Boolean.getBoolean("ittest.clientOnly");
     private static final int JOIN_TICKS = 100;
     private static final int ANSWER_TICKS = 1200;
@@ -124,6 +130,11 @@ public final class BotClient {
         steps.add(new Step(15, BotClient::throwAll, "throw_all"));
         steps.add(command("ittest verify throw_all", 5));
 
+        if (!CLIENT_ONLY) {
+            refill(steps, "refill", List.of());
+            refill(steps, "refill_exclude", List.of("minecraft:snowball"));
+        }
+
         steps.add(command("ittest summary", 10));
         steps.add(command("ittest stop", 40));
         steps.add(new Step(0, (mc, player) -> {
@@ -144,6 +155,24 @@ public final class BotClient {
         steps.add(command("ittest verify " + name, 5));
     }
 
+    private static void refill(List<Step> steps, String name, List<String> exclude) {
+        steps.add(new Step(10, (mc, player) -> {
+            InvTweaksConfig.setAutoRefillExclude(exclude);
+            return true;
+        }, name));
+        steps.add(command("ittest setup " + name, 15));
+        steps.add(new Step(15, BotClient::useHeldItem, name));
+        steps.add(command("ittest verify " + name, 5));
+    }
+
+    private static boolean useHeldItem(Minecraft mc, LocalPlayer player) {
+        if (mc.screen != null || mc.gameMode == null || !player.getMainHandItem().is(Items.SNOWBALL)) {
+            return false;
+        }
+        mc.gameMode.useItem(player, InteractionHand.MAIN_HAND);
+        return true;
+    }
+
     private static Action awaitScreen(Predicate<Screen> test) {
         return (mc, player) -> mc.screen != null && test.test(mc.screen);
     }
@@ -160,7 +189,7 @@ public final class BotClient {
             if (buttons.isEmpty()) {
                 return false;
             }
-            (playerSide ? buttons.get(buttons.size() - 1) : buttons.get(0)).onPress();
+            (playerSide ? buttons.get(buttons.size() - 1) : buttons.get(0)).onPress(PRESS);
             return true;
         };
     }
@@ -175,7 +204,7 @@ public final class BotClient {
                     .filter(button -> button.isTowardsContainer() == towardsContainer)
                     .findFirst()
                     .map(button -> {
-                        button.onPress();
+                        button.onPress(PRESS);
                         return true;
                     })
                     .orElse(false);
@@ -216,7 +245,7 @@ public final class BotClient {
     }
 
     private static void command(String command) {
-        PacketDistributor.sendToServer(new TestLink.Step(++sent, command));
+        ClientPacketDistributor.sendToServer(new TestLink.Step(++sent, command));
     }
 
     private BotClient() {

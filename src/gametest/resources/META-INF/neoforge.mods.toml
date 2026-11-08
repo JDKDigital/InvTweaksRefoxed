@@ -1,5 +1,3 @@
-modLoader = "javafml"
-loaderVersion = "[4,)"
 license = "All rights reserved"
 
 [[mods]]
@@ -11,6 +9,6 @@ description = "Dev-only test harness for Inventory Tweaks"
 [[dependencies.invtweakstest]]
 modId = "neoforge"
 type = "required"
-versionRange = "[21.1,)"
+versionRange = "[26.1,)"
 ordering = "NONE"
 side = "BOTH"

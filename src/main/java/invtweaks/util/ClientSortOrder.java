@@ -47,7 +47,7 @@ public class ClientSortOrder {
 
     public static IntList ranks(Player player, boolean isPlayerSort) {
         List<ItemStack> stacks = isPlayerSort
-                ? player.getInventory().items
+                ? player.getInventory().getNonEquipmentItems()
                 : player.containerMenu.slots.stream().map(Slot::getItem).toList();
         Map<Equivalence.Wrapper<ItemStack>, ItemStack> distinct = new LinkedHashMap<>();
         for (ItemStack stack : stacks) {

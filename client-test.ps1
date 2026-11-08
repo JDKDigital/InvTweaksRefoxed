@@ -28,6 +28,7 @@ pause-when-empty-seconds=0
 level-type=minecraft\:flat
 generate-structures=false
 spawn-protection=0
+difficulty=peaceful
 spawn-monsters=false
 spawn-animals=false
 "@
@@ -76,9 +77,11 @@ while ($true) {
 $client = Start-Process -FilePath .\gradlew.bat -ArgumentList $botTask -PassThru -WindowStyle Hidden `
     -RedirectStandardOutput (Join-Path $botDir 'gradle.out') -RedirectStandardError (Join-Path $botDir 'gradle.err')
 $timedOut = $false
+$clientExitedAt = $null
 while (-not ($client.HasExited -and $server.HasExited)) {
     Start-Sleep -Seconds 5
-    $late = $client.HasExited -and -not $server.HasExited -and (Get-Date) -gt $client.ExitTime.AddMinutes(2)
+    if ($client.HasExited -and -not $clientExitedAt) { $clientExitedAt = Get-Date }
+    $late = $clientExitedAt -and -not $server.HasExited -and (Get-Date) -gt $clientExitedAt.AddMinutes(2)
     if ((Get-Date) -gt $deadline -or $late) {
         $timedOut = -not $late
         Stop-Runs

@@ -1,46 +1,36 @@
 package invtweaks.config;
 
+import com.electronwill.nightconfig.core.CommentedConfig;
 import com.electronwill.nightconfig.core.UnmodifiableConfig;
-import com.electronwill.nightconfig.core.file.CommentedFileConfig;
-import com.electronwill.nightconfig.core.io.WritingMode;
 import com.google.common.collect.ImmutableMap;
 import invtweaks.InvTweaksMod;
 import invtweaks.network.PacketUpdateConfig;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.util.thread.BlockableEventLoop;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
-import net.neoforged.bus.api.SubscribeEvent;
-import net.neoforged.fml.LogicalSide;
-import net.neoforged.fml.common.EventBusSubscriber;
-import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.fml.loading.FMLEnvironment;
 import net.neoforged.neoforge.common.ModConfigSpec;
-import net.neoforged.neoforge.common.util.LogicalSidedProvider;
 
-import java.nio.file.Path;
+import javax.annotation.Nullable;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.regex.PatternSyntaxException;
 import java.util.stream.Collectors;
 
-@EventBusSubscriber(bus = EventBusSubscriber.Bus.MOD)
 public class InvTweaksConfig {
     public static final ModConfigSpec CLIENT_CONFIG;
-    /**
-     * Sentinel to indicate that the GUI position should be left alone.
-     */
     public static final int NO_POS_OVERRIDE = -1418392593;
 
     public static final String NO_SPEC_OVERRIDE = "default";
     public static final Map<String, Category> DEFAULT_CATS =
             ImmutableMap.<String, Category>builder()
-                    .put("sword", new Category("/instanceof:net.minecraft.world.item.SwordItem"))
-                    .put("axe", new Category("/instanceof:net.minecraft.world.item.AxeItem"))
-                    .put("pickaxe", new Category("/instanceof:net.minecraft.world.item.PickaxeItem"))
-                    .put("shovel", new Category("/instanceof:net.minecraft.world.item.ShovelItem"))
-                    .put("hoe", new Category("/instanceof:net.minecraft.world.item.HoeItem"))
+                    .put("sword", new Category("/tag:minecraft:swords"))
+                    .put("axe", new Category("/tag:minecraft:axes"))
+                    .put("pickaxe", new Category("/tag:minecraft:pickaxes"))
+                    .put("shovel", new Category("/tag:minecraft:shovels"))
+                    .put("hoe", new Category("/tag:minecraft:hoes"))
                     .put(
                             "acceptableFood",
                             new Category(
@@ -94,6 +84,7 @@ public class InvTweaksConfig {
     private static final ModConfigSpec.ConfigValue<List<? extends String>> RULES;
     private static final ModConfigSpec.BooleanValue ENABLE_DEBUG;
     private static final ModConfigSpec.BooleanValue ENABLE_AUTOREFILL;
+    private static final ModConfigSpec.ConfigValue<List<? extends String>> AUTOREFILL_EXCLUDE;
     private static final ModConfigSpec.BooleanValue ENABLE_QUICKVIEW;
     private static final ModConfigSpec.IntValue ENABLE_SORT;
     private static final ModConfigSpec.IntValue ENABLE_BUTTONS;
@@ -104,10 +95,13 @@ public class InvTweaksConfig {
     private static final Map<UUID, Map<String, Category>> playerToCats = new HashMap<>();
     private static final Map<UUID, Ruleset> playerToRules = new HashMap<>();
     private static final Set<UUID> playerAutoRefill = new HashSet<>();
+    private static final Map<UUID, Category> playerAutoRefillExclude = new HashMap<>();
     private static final Map<UUID, Map<String, ContOverride>> playerToContOverrides = new HashMap<>();
     private static Map<String, Category> COMPILED_CATS = DEFAULT_CATS;
     private static Ruleset COMPILED_RULES = DEFAULT_RULES;
-    public static Map<String, ContOverride> IMS_CONT_OVERRIDES = new HashMap<>();
+    private static final Category NO_EXCLUDES = new Category(List.of());
+    private static Category COMPILED_AUTOREFILL_EXCLUDE = NO_EXCLUDES;
+    public static final Map<String, ContOverride> IMS_CONT_OVERRIDES = new ConcurrentHashMap<>();
     private static Map<String, ContOverride> COMPILED_CONT_OVERRIDES = DEFAULT_CONT_OVERRIDES;
     private static final Map<String, Optional<Pattern>> OVERRIDE_PATTERNS = new ConcurrentHashMap<>();
     private static boolean isDirty = false;
@@ -116,24 +110,36 @@ public class InvTweaksConfig {
         ModConfigSpec.Builder builder = new ModConfigSpec.Builder();
 
         {
-            builder.comment("Sorting customization").push("sorting");
+            builder.comment(
+                            "Sorting customization",
+                            "",
+                            "category: categor(y/ies) for sorting",
+                            "  name: the name of the category",
+                            "  spec: each element denotes a series of semicolon-separated clauses",
+                            "  Items need to match all clauses of at least one element",
+                            "  Items matching earlier elements are earlier in order",
+                            "  A clause of the form /tag:<tag_value> matches a tag",
+                            "  Clauses /instanceof:<fully_qualified_name> or /class:<fully_qualified_name> check if item is",
+                            "  instance of class or exactly of that class respectively",
+                            "  /isFood: matches any food",
+                            "  Specifying an item's registry name as a clause checks for that item",
+                            "  Prepending an exclamation mark at the start of a clause inverts it",
+                            "",
+                            "containerOverrides: custom settings per GUI",
+                            "  containerClass = screen or menu class name, or a regular expression matching it",
+                            "  x = x-position of external sort button relative to GUI top left",
+                            "  y = same as above except for the y-position",
+                            "  Omit x and y to leave position unchanged",
+                            "  sortRange = slots to sort",
+                            "  E.g. sortRange = \"5,0-2\" sorts slots 5,0,1,2 in that order",
+                            "  sortRange = \"\" disables sorting for that container",
+                            "  Built-in entries come back if deleted. To turn one off, keep its containerClass and remove its sortRange line",
+                            "  Out-of-bound slots are ignored",
+                            "  Omit sortRange to leave as default")
+                    .push("sorting");
 
             CATS =
                     builder
-                            .comment(
-                                    "Categor(y/ies) for sorting",
-                                    "",
-                                    "name: the name of the category",
-                                    "",
-                                    "spec:",
-                                    "Each element denotes a series of semicolon-separated clauses",
-                                    "Items need to match all clauses of at least one element",
-                                    "Items matching earlier elements are earlier in order",
-                                    "A clause of the form /tag:<tag_value> matches a tag",
-                                    "Clauses /instanceof:<fully_qualified_name> or /class:<fully_qualified_name> check if item is",
-                                    "instance of class or exactly of that class respectively",
-                                    "Specifying an item's registry name as a clause checks for that item",
-                                    "Prepending an exclamation mark at the start of a clause inverts it")
                             .defineList(
                                     "category",
                                     DEFAULT_CATS.entrySet().stream()
@@ -173,17 +179,6 @@ public class InvTweaksConfig {
 
             CONT_OVERRIDES =
                     builder
-                            .comment(
-                                    "Custom settings per GUI",
-                                    "x = x-position of external sort button relative to GUI top left",
-                                    "y = same as above except for the y-position",
-                                    "Omit x and y to leave position unchanged",
-                                    "sortRange = slots to sort",
-                                    "E.g. sortRange = \"5,0-2\" sorts slots 5,0,1,2 in that order",
-                                    "sortRange = \"\" disables sorting for that container",
-                                    "Built-in entries come back if deleted. To turn one off, keep its containerClass and remove its sortRange line",
-                                    "Out-of-bound slots are ignored",
-                                    "Omit sortRange to leave as default")
                             .defineList(
                                     "containerOverrides",
                                     DEFAULT_CONT_OVERRIDES.entrySet().stream()
@@ -199,6 +194,13 @@ public class InvTweaksConfig {
 
             ENABLE_DEBUG = builder.comment("Log the screen and menu class names whenever a GUI opens, for use in containerOverrides").define("enableDebug", false);
             ENABLE_AUTOREFILL = builder.comment("Enable auto-refill").define("autoRefill", true);
+            AUTOREFILL_EXCLUDE =
+                    builder
+                            .comment(
+                                    "Items that auto-refill never replaces when they run out",
+                                    "Each element uses the same clauses as a category spec element, e.g.",
+                                    "\"minecraft:ender_pearl\", \"/tag:c:foods\" or \"/isFood:; !minecraft:golden_carrot\"")
+                            .defineListAllowEmpty("autoRefillExclude", List.of(), () -> "", obj -> obj instanceof String);
             ENABLE_QUICKVIEW =
                     builder
                             .comment(
@@ -242,68 +244,72 @@ public class InvTweaksConfig {
         CLIENT_CONFIG = builder.build();
     }
 
-    @SuppressWarnings("unchecked")
+    private static final Map<String, String> REMOVED_ITEM_CLASSES = Map.of(
+            "net.minecraft.world.item.SwordItem", "/tag:minecraft:swords",
+            "net.minecraft.world.item.PickaxeItem", "/tag:minecraft:pickaxes");
+
     public static PacketUpdateConfig getSyncPacket() {
         return new PacketUpdateConfig(
-                (List<UnmodifiableConfig>) CATS.get(),
-                (List<String>) RULES.get(),
-                (List<UnmodifiableConfig>) CONT_OVERRIDES.get(),
-                ENABLE_AUTOREFILL.get());
-    }
-
-    @SuppressWarnings("unused")
-    @SubscribeEvent
-    public static void onLoad(final ModConfigEvent.Loading configEvent) {
-        BlockableEventLoop<?> executor = LogicalSidedProvider.WORKQUEUE.get(LogicalSide.CLIENT);
-        executor.submitAsync(() -> setDirty(true));
-    }
-
-    @SuppressWarnings("unused")
-    @SubscribeEvent
-    public static void onReload(final ModConfigEvent.Reloading configEvent) {
-        BlockableEventLoop<?> executor = LogicalSidedProvider.WORKQUEUE.get(LogicalSide.CLIENT);
-        executor.submitAsync(() -> setDirty(true));
+                List.copyOf(CATS.get()),
+                List.copyOf(RULES.get()),
+                List.copyOf(CONT_OVERRIDES.get()),
+                ENABLE_AUTOREFILL.get(),
+                List.copyOf(AUTOREFILL_EXCLUDE.get()));
     }
 
     public static boolean isDirty() {
         return isDirty;
     }
 
-    @SuppressWarnings("unchecked")
     public static void setDirty(boolean newVal) {
         isDirty = newVal;
-        if (isDirty) {
-            COMPILED_CATS = cfgToCompiledCats((List<UnmodifiableConfig>) CATS.get());
-            COMPILED_RULES = new Ruleset((List<String>) RULES.get());
-            COMPILED_CONT_OVERRIDES = cfgToCompiledContOverrides((List<UnmodifiableConfig>) CONT_OVERRIDES.get());
-            IMS_CONT_OVERRIDES.forEach((s, contOverride) -> {
-                COMPILED_CONT_OVERRIDES.putIfAbsent(s, contOverride);
-            });
+        if (isDirty && CLIENT_CONFIG.isLoaded()) {
+            migrateRemovedItemClasses();
+            COMPILED_CATS = cfgToCompiledCats(CATS.get());
+            COMPILED_RULES = new Ruleset(RULES.get());
+            COMPILED_AUTOREFILL_EXCLUDE = new Category(AUTOREFILL_EXCLUDE.get());
+            Map<String, ContOverride> overrides = cfgToCompiledContOverrides(CONT_OVERRIDES.get());
+            IMS_CONT_OVERRIDES.forEach(overrides::putIfAbsent);
+            COMPILED_CONT_OVERRIDES = overrides;
         }
     }
 
-    public static Map<String, Category> getSelfCompiledCats() {
-        return COMPILED_CATS;
+    private static void migrateRemovedItemClasses() {
+        List<UnmodifiableConfig> migrated = new ArrayList<>();
+        boolean changed = false;
+        for (UnmodifiableConfig cat : CATS.get()) {
+            List<String> spec = cat.getOrElse("spec", List.of());
+            List<String> newSpec = spec.stream().map(InvTweaksConfig::migrateSpecElement).toList();
+            if (newSpec.equals(spec)) {
+                migrated.add(cat);
+                continue;
+            }
+            CommentedConfig copy = CommentedConfig.inMemory();
+            copy.set("name", cat.getOrElse("name", ""));
+            copy.set("spec", newSpec);
+            migrated.add(copy);
+            changed = true;
+        }
+        if (changed) {
+            CATS.set(migrated);
+            CATS.save();
+            InvTweaksMod.LOGGER.info("Replaced category clauses for item classes that no longer exist with item tags");
+        }
     }
 
-    public static Ruleset getSelfCompiledRules() {
-        return COMPILED_RULES;
-    }
-
-    public static Map<String, ContOverride> getSelfCompiledContOverrides() {
-        return COMPILED_CONT_OVERRIDES;
-    }
-
-    public static void loadConfig(ModConfigSpec spec, Path path) {
-        final CommentedFileConfig configData =
-                CommentedFileConfig.builder(path)
-                        .sync()
-                        .autosave()
-                        .writingMode(WritingMode.REPLACE)
-                        .build();
-
-        configData.load();
-        spec.correct(configData);
+    private static String migrateSpecElement(String element) {
+        String[] clauses = element.split("\\s*;\\s*");
+        boolean changed = false;
+        for (int i = 0; i < clauses.length; i++) {
+            String negation = clauses[i].startsWith("!") ? "!" : "";
+            String[] parts = clauses[i].substring(negation.length()).split(":", 2);
+            String replacement = parts.length == 2 ? REMOVED_ITEM_CLASSES.get(parts[1]) : null;
+            if (replacement != null && (parts[0].equals("/instanceof") || parts[0].equals("/class"))) {
+                clauses[i] = negation + replacement;
+                changed = true;
+            }
+        }
+        return changed ? String.join("; ", clauses) : element;
     }
 
     public static void setPlayerCats(Player ent, Map<String, Category> cats) {
@@ -322,6 +328,10 @@ public class InvTweaksConfig {
         }
     }
 
+    public static void setPlayerAutoRefillExclude(Player ent, Category exclude) {
+        playerAutoRefillExclude.put(ent.getUUID(), exclude);
+    }
+
     public static void setPlayerContOverrides(Player ent, Map<String, ContOverride> val) {
         playerToContOverrides.put(ent.getUUID(), val);
     }
@@ -330,40 +340,39 @@ public class InvTweaksConfig {
         playerToCats.remove(ent.getUUID());
         playerToRules.remove(ent.getUUID());
         playerAutoRefill.remove(ent.getUUID());
+        playerAutoRefillExclude.remove(ent.getUUID());
         playerToContOverrides.remove(ent.getUUID());
     }
 
+    private static boolean usesOwnConfig() {
+        return FMLEnvironment.getDist().isClient();
+    }
+
     public static Map<String, Category> getPlayerCats(Player ent) {
-        if (FMLEnvironment.dist.isClient()) {
-            return getSelfCompiledCats();
-        }
-        return playerToCats.getOrDefault(ent.getUUID(), DEFAULT_CATS);
+        return usesOwnConfig() ? COMPILED_CATS : playerToCats.getOrDefault(ent.getUUID(), DEFAULT_CATS);
     }
 
     public static Ruleset getPlayerRules(Player ent) {
-        if (FMLEnvironment.dist.isClient()) {
-            return getSelfCompiledRules();
-        }
-        return playerToRules.getOrDefault(ent.getUUID(), DEFAULT_RULES);
+        return usesOwnConfig() ? COMPILED_RULES : playerToRules.getOrDefault(ent.getUUID(), DEFAULT_RULES);
     }
 
     public static boolean getPlayerAutoRefill(Player ent) {
-        if (FMLEnvironment.dist.isClient()) {
-            return ENABLE_AUTOREFILL.get();
-        }
-        return playerAutoRefill.contains(ent.getUUID());
+        return usesOwnConfig() ? ENABLE_AUTOREFILL.get() : playerAutoRefill.contains(ent.getUUID());
     }
 
-    public static ContOverride getPlayerContOverride(Player ent, String screenClass, String contClass) {
-        var map = playerToContOverrides.getOrDefault(ent.getUUID(), DEFAULT_CONT_OVERRIDES);
-        if (FMLEnvironment.dist.isClient()) {
-            map = getSelfCompiledContOverrides();
+    public static boolean isAutoRefillExcluded(Player ent, ItemStack stack) {
+        Category exclude = usesOwnConfig() ? COMPILED_AUTOREFILL_EXCLUDE : playerAutoRefillExclude.getOrDefault(ent.getUUID(), NO_EXCLUDES);
+        return exclude.checkStack(stack) >= 0;
+    }
+
+    public static @Nullable ContOverride getPlayerContOverride(Player ent, String screenClass, String contClass) {
+        Map<String, ContOverride> map = usesOwnConfig() ? COMPILED_CONT_OVERRIDES : playerToContOverrides.getOrDefault(ent.getUUID(), DEFAULT_CONT_OVERRIDES);
+        ContOverride exact = map.get(screenClass);
+        if (exact == null) {
+            exact = map.get(contClass);
         }
-        if (map.containsKey(screenClass)) {
-            return map.get(screenClass);
-        }
-        if (map.containsKey(contClass)) {
-            return map.get(contClass);
+        if (exact != null) {
+            return exact;
         }
         for (Map.Entry<String, ContOverride> entry : map.entrySet()) {
             Optional<Pattern> pattern = overridePattern(entry.getKey());
@@ -416,33 +425,38 @@ public class InvTweaksConfig {
     public static void setSortOrder(SortOrder order) {
         SORT_ORDER.set(order);
     }
+
+    public static void setAutoRefillExclude(List<String> exclude) {
+        AUTOREFILL_EXCLUDE.set(exclude);
+        setDirty(true);
+    }
+
     public static boolean isDebugEnabled() {
         return CLIENT_CONFIG.isLoaded() && ENABLE_DEBUG.get();
     }
 
-    public static Map<String, Category> cfgToCompiledCats(List<UnmodifiableConfig> lst) {
-        Map<String, Category> catsMap = new LinkedHashMap<>();
-        for (UnmodifiableConfig subCfg : lst) {
-            String name = subCfg.getOrElse("name", "");
-            if (!name.equals("") && !name.startsWith("/")) {
-                catsMap.put(
-                        name, new Category(subCfg.getOrElse("spec", Collections.emptyList())));
+    public static Map<String, Category> cfgToCompiledCats(List<? extends UnmodifiableConfig> configs) {
+        Map<String, Category> cats = new LinkedHashMap<>();
+        for (UnmodifiableConfig config : configs) {
+            String name = config.getOrElse("name", "");
+            if (!name.isEmpty() && !name.startsWith("/")) {
+                cats.put(name, new Category(config.<List<String>>getOrElse("spec", List.of())));
             }
         }
-        return catsMap;
+        return cats;
     }
 
-    public static Map<String, ContOverride> cfgToCompiledContOverrides(List<UnmodifiableConfig> lst) {
-        Map<String, ContOverride> res = new LinkedHashMap<>();
-        for (UnmodifiableConfig subCfg : lst) {
-            res.put(
-                    subCfg.getOrElse("containerClass", ""),
+    public static Map<String, ContOverride> cfgToCompiledContOverrides(List<? extends UnmodifiableConfig> configs) {
+        Map<String, ContOverride> overrides = new LinkedHashMap<>();
+        for (UnmodifiableConfig config : configs) {
+            overrides.put(
+                    config.getOrElse("containerClass", ""),
                     new ContOverride(
-                            subCfg.getOrElse("x", NO_POS_OVERRIDE),
-                            subCfg.getOrElse("y", NO_POS_OVERRIDE),
-                            subCfg.getOrElse("sortRange", NO_SPEC_OVERRIDE)));
+                            config.getIntOrElse("x", NO_POS_OVERRIDE),
+                            config.getIntOrElse("y", NO_POS_OVERRIDE),
+                            config.getOrElse("sortRange", NO_SPEC_OVERRIDE)));
         }
-        DEFAULT_CONT_OVERRIDES.forEach(res::putIfAbsent);
-        return res;
+        DEFAULT_CONT_OVERRIDES.forEach(overrides::putIfAbsent);
+        return overrides;
     }
 }

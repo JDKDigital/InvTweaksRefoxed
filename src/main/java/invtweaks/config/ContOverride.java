@@ -7,39 +7,41 @@ import it.unimi.dsi.fastutil.ints.IntList;
 import it.unimi.dsi.fastutil.ints.IntLists;
 
 import javax.annotation.Nullable;
-import java.util.Arrays;
 import java.util.stream.IntStream;
 
 public class ContOverride {
-    private final int x, y;
-    @Nullable
-    private final IntList sortRange;
+    private final int x;
+    private final int y;
+    private final @Nullable IntList sortRange;
     private final String sortRangeSpec;
 
     public ContOverride(int x, int y, String sortRangeSpec) {
         this.x = x;
         this.y = y;
         this.sortRangeSpec = sortRangeSpec;
-        IntList tmp = null;
-        if (sortRangeSpec.isEmpty()) {
-            tmp = IntLists.EMPTY_LIST;
-        } else if (!sortRangeSpec.equalsIgnoreCase(InvTweaksConfig.NO_SPEC_OVERRIDE)) {
-            try {
-                tmp =
-                        Arrays.stream(sortRangeSpec.split("\\s*,\\s*"))
-                                .flatMapToInt(
-                                        str -> {
-                                            String[] rangeSpec = str.split("\\s*-\\s*");
-                                            return IntStream.rangeClosed(
-                                                    Integer.parseInt(rangeSpec[0]), Integer.parseInt(rangeSpec[1]));
-                                        })
-                                .collect(IntArrayList::new, IntList::add, IntList::addAll);
-            } catch (NumberFormatException e) {
-                InvTweaksMod.LOGGER.warn("Invalid slot spec: " + sortRangeSpec);
-                tmp = IntLists.EMPTY_LIST;
-            }
+        this.sortRange = parseSortRange(sortRangeSpec);
+    }
+
+    private static @Nullable IntList parseSortRange(String spec) {
+        if (spec.equalsIgnoreCase(InvTweaksConfig.NO_SPEC_OVERRIDE)) {
+            return null;
         }
-        sortRange = tmp;
+        if (spec.isBlank()) {
+            return IntLists.EMPTY_LIST;
+        }
+        IntList result = new IntArrayList();
+        try {
+            for (String part : spec.split("\\s*,\\s*")) {
+                String[] bounds = part.trim().split("\\s*-\\s*", 2);
+                int start = Integer.parseInt(bounds[0]);
+                int end = bounds.length == 2 ? Integer.parseInt(bounds[1]) : start;
+                IntStream.rangeClosed(start, end).forEach(result::add);
+            }
+        } catch (NumberFormatException e) {
+            InvTweaksMod.LOGGER.warn("Invalid sortRange, sorting disabled for that container: {}", spec);
+            return IntLists.EMPTY_LIST;
+        }
+        return result;
     }
 
     public int getX() {
@@ -50,8 +52,7 @@ public class ContOverride {
         return y;
     }
 
-    public @Nullable
-    IntList getSortRange() {
+    public @Nullable IntList getSortRange() {
         return sortRange;
     }
 
@@ -62,9 +63,15 @@ public class ContOverride {
     public CommentedConfig toConfig(String contClass) {
         CommentedConfig result = CommentedConfig.inMemory();
         result.set("containerClass", contClass);
-        if (x != InvTweaksConfig.NO_POS_OVERRIDE) result.set("x", x);
-        if (y != InvTweaksConfig.NO_POS_OVERRIDE) result.set("y", y);
-        if (!sortRangeSpec.equalsIgnoreCase(InvTweaksConfig.NO_SPEC_OVERRIDE)) result.set("sortRange", sortRangeSpec);
+        if (x != InvTweaksConfig.NO_POS_OVERRIDE) {
+            result.set("x", x);
+        }
+        if (y != InvTweaksConfig.NO_POS_OVERRIDE) {
+            result.set("y", y);
+        }
+        if (!sortRangeSpec.equalsIgnoreCase(InvTweaksConfig.NO_SPEC_OVERRIDE)) {
+            result.set("sortRange", sortRangeSpec);
+        }
         return result;
     }
 }

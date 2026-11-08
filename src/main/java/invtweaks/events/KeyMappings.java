@@ -3,6 +3,7 @@ package invtweaks.events;
 import com.mojang.blaze3d.platform.InputConstants;
 import invtweaks.InvTweaksMod;
 import net.minecraft.client.KeyMapping;
+import net.minecraft.resources.Identifier;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
@@ -10,13 +11,12 @@ import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
 import org.lwjgl.glfw.GLFW;
 
-@EventBusSubscriber(modid = InvTweaksMod.MODID, value = Dist.CLIENT, bus = EventBusSubscriber.Bus.MOD)
+@EventBusSubscriber(modid = InvTweaksMod.MODID, value = Dist.CLIENT)
 public class KeyMappings {
     private KeyMappings() {
-        // nothing to do
     }
 
-    public static final String KEY_CATEGORY = "key.categories.invtweaks";
+    public static final KeyMapping.Category KEY_CATEGORY = new KeyMapping.Category(Identifier.fromNamespaceAndPath(InvTweaksMod.MODID, InvTweaksMod.MODID));
 
     public static final KeyMapping SORT_PLAYER = new KeyMapping("key.invtweaks_sort_player.desc",
             KeyConflictContext.GUI, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_BACKSLASH, KEY_CATEGORY);
@@ -29,6 +29,7 @@ public class KeyMappings {
 
     @SubscribeEvent
     public static void registerKeyMappings(final RegisterKeyMappingsEvent event) {
+        event.registerCategory(KEY_CATEGORY);
         event.register(SORT_PLAYER);
         event.register(SORT_INVENTORY);
         event.register(SORT_EITHER);

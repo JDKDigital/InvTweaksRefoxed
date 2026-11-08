@@ -6,7 +6,7 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.List;
@@ -14,7 +14,7 @@ import java.util.List;
 public record PacketSortOrdered(boolean isPlayer, String screenClass, List<Integer> ranks) implements CustomPacketPayload {
     private static final int MAX_RANKS = 4096;
 
-    public static final Type<PacketSortOrdered> TYPE = new Type<>(ResourceLocation.fromNamespaceAndPath(InvTweaksMod.MODID, "packet_sort_ordered"));
+    public static final Type<PacketSortOrdered> TYPE = new Type<>(Identifier.fromNamespaceAndPath(InvTweaksMod.MODID, "packet_sort_ordered"));
     public static final StreamCodec<ByteBuf, PacketSortOrdered> CODEC = StreamCodec.composite(
             ByteBufCodecs.BOOL, PacketSortOrdered::isPlayer,
             ByteBufCodecs.STRING_UTF8, PacketSortOrdered::screenClass,

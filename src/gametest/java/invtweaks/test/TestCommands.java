@@ -10,7 +10,8 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.Packet;
 import net.minecraft.network.protocol.game.ClientboundBlockUpdatePacket;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.network.protocol.game.ClientboundSetHeldSlotPacket;
+import net.minecraft.resources.Identifier;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Container;
@@ -91,6 +92,8 @@ public final class TestCommands {
             return actual.equals(expected) ? null : "expected " + expected + " but found " + actual;
         }));
         SCENARIOS.put("throw_all", new Scenario(TestCommands::setupThrowAll, TestCommands::verifyThrowAll));
+        SCENARIOS.put("refill", new Scenario(TestCommands::setupRefill, player -> verifyRefill(player, true)));
+        SCENARIOS.put("refill_exclude", new Scenario(TestCommands::setupRefill, player -> verifyRefill(player, false)));
     }
 
     @SubscribeEvent
@@ -187,11 +190,11 @@ public final class TestCommands {
     private static void reset(ServerPlayer player) {
         player.closeContainer();
         player.getInventory().clearContent();
-        player.serverLevel().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(16)).forEach(Entity::discard);
+        player.level().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(16)).forEach(Entity::discard);
     }
 
     private static ItemStack stack(String id, int count) {
-        Item item = BuiltInRegistries.ITEM.get(ResourceLocation.parse(id));
+        Item item = BuiltInRegistries.ITEM.getValue(Identifier.parse(id));
         if (item == Items.AIR) {
             throw new IllegalStateException("unknown item " + id);
         }
@@ -199,7 +202,7 @@ public final class TestCommands {
     }
 
     private static ChestBlockEntity placeChest(ServerPlayer player) {
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         chestPos = player.blockPosition().offset(2, 0, 0);
         level.setBlock(chestPos, Blocks.CHEST.defaultBlockState(), Block.UPDATE_ALL);
         if (!(level.getBlockEntity(chestPos) instanceof ChestBlockEntity chest)) {
@@ -227,7 +230,7 @@ public final class TestCommands {
 
     @Nullable
     private static String expectChest(ServerPlayer player, List<String> expected) {
-        if (!(player.serverLevel().getBlockEntity(chestPos) instanceof ChestBlockEntity chest)) {
+        if (!(player.level().getBlockEntity(chestPos) instanceof ChestBlockEntity chest)) {
             return "chest is gone";
         }
         List<String> actual = contents(chest);
@@ -255,7 +258,7 @@ public final class TestCommands {
 
     @Nullable
     private static String verifyQuickStack(ServerPlayer player) {
-        if (!(player.serverLevel().getBlockEntity(chestPos) instanceof ChestBlockEntity chest)) {
+        if (!(player.level().getBlockEntity(chestPos) instanceof ChestBlockEntity chest)) {
             return "chest is gone";
         }
         List<String> chestContents = slots(chest);
@@ -270,9 +273,9 @@ public final class TestCommands {
 
     private static void setupLaserNode(ServerPlayer player) {
         reset(player);
-        ServerLevel level = player.serverLevel();
+        ServerLevel level = player.level();
         BlockPos pos = player.blockPosition().offset(-2, 0, 0);
-        Block block = BuiltInRegistries.BLOCK.get(ResourceLocation.parse("laserio:laser_node"));
+        Block block = BuiltInRegistries.BLOCK.getValue(Identifier.parse("laserio:laser_node"));
         if (block == Blocks.AIR) {
             throw new IllegalStateException("Laser IO is not loaded");
         }
@@ -305,12 +308,28 @@ public final class TestCommands {
         if (!inventory.equals(expected)) {
             return "inventory expected " + expected + " but found " + inventory;
         }
-        int dropped = player.serverLevel().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(16)).stream()
+        int dropped = player.level().getEntitiesOfClass(ItemEntity.class, player.getBoundingBox().inflate(16)).stream()
                 .map(ItemEntity::getItem)
                 .filter(stack -> stack.is(Items.DIAMOND))
                 .mapToInt(ItemStack::getCount)
                 .sum();
         return dropped == 30 ? null : "expected 30 dropped diamonds but found " + dropped;
+    }
+
+    private static void setupRefill(ServerPlayer player) {
+        reset(player);
+        Inventory inventory = player.getInventory();
+        inventory.setSelectedSlot(0);
+        player.connection.send(new ClientboundSetHeldSlotPacket(0));
+        inventory.setItem(0, stack("minecraft:snowball", 1));
+        inventory.setItem(20, stack("minecraft:snowball", 5));
+    }
+
+    @Nullable
+    private static String verifyRefill(ServerPlayer player, boolean refilled) {
+        List<String> inventory = slots(player.getInventory(), 0, Inventory.INVENTORY_SIZE);
+        List<String> expected = refilled ? List.of("0 minecraft:snowball x5") : List.of("20 minecraft:snowball x5");
+        return inventory.equals(expected) ? null : "inventory expected " + expected + " but found " + inventory;
     }
 
     private static String key(ItemStack stack) {

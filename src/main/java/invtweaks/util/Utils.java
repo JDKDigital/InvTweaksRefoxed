@@ -4,48 +4,35 @@ import com.google.common.base.Equivalence;
 import com.google.common.collect.Streams;
 import it.unimi.dsi.fastutil.ints.IntArrays;
 import it.unimi.dsi.fastutil.objects.ObjectLinkedOpenHashSet;
-import net.minecraft.core.component.DataComponentMap;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.ItemStackHandler;
 import net.neoforged.neoforge.items.SlotItemHandler;
 import net.neoforged.neoforge.items.wrapper.InvWrapper;
 import net.neoforged.neoforge.items.wrapper.PlayerInvWrapper;
 import net.neoforged.neoforge.items.wrapper.PlayerMainInvWrapper;
+import net.neoforged.neoforge.transfer.item.PlayerInventoryWrapper;
+import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 
-import javax.annotation.ParametersAreNonnullByDefault;
 import java.util.*;
-import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
-
 public class Utils {
-    public static final Equivalence<ItemStack> STACKABLE =
-            new Equivalence<>()
-            {
-                @Override
-                @ParametersAreNonnullByDefault
-                protected boolean doEquivalent(ItemStack a, ItemStack b) {
-                    return ItemStack.isSameItemSameComponents(a, b);
-                }
+    public static final Equivalence<ItemStack> STACKABLE = new Equivalence<>() {
+        @Override
+        protected boolean doEquivalent(ItemStack a, ItemStack b) {
+            return ItemStack.isSameItemSameComponents(a, b);
+        }
 
-                @Override
-                protected int doHash(ItemStack t) {
-                    List<Object> objs = new ArrayList<>(2);
-                    if (!t.isEmpty()) {
-                        objs.add(t.getItem());
-                        if (!t.getComponents().equals(DataComponentMap.EMPTY)) {
-                            objs.add(t.getComponents());
-                        }
-                    }
-                    return Arrays.hashCode(objs.toArray());
-                }
-            };
-    // TODO improve fallback comparator
+        @Override
+        protected int doHash(ItemStack stack) {
+            return ItemStack.hashItemAndComponents(stack);
+        }
+    };
+
     public static final Comparator<ItemStack> FALLBACK_COMPARATOR =
             Comparator.comparing(is -> BuiltInRegistries.ITEM.getKey(is.getItem()));
 
@@ -107,8 +94,8 @@ public class Utils {
             str = str.substring(0, str.length() - 1);
         }
         String[] parts = str.split("-");
-        if (parts.length == 1) { // single point or row/column
-            if (str.length() == 1) { // row/column
+        if (parts.length == 1) {
+            if (str.length() == 1) {
                 try {
                     int row = gridRowToInt(str);
                     if (global) return gridSpecToSlots("A1-D9", false);
@@ -118,7 +105,7 @@ public class Utils {
                     if (global) return gridSpecToSlots("D1-A9v", false);
                     return directedRangeInclusive(3, 0).map(row -> gridToPlayerSlot(row, col)).toArray();
                 }
-            } else if (str.length() == 2) { // single point
+            } else if (str.length() == 2) {
                 if (global) return gridSpecToSlots("A1-D9", false);
                 return new int[]{
                         gridToPlayerSlot(gridRowToInt(str.substring(0, 1)), gridColToInt(str.substring(1, 2)))
@@ -126,7 +113,7 @@ public class Utils {
             } else {
                 throw new IllegalArgumentException("Bad grid spec: " + str);
             }
-        } else if (parts.length == 2) { // rectangle
+        } else if (parts.length == 2) {
             if (parts[0].length() == 2 && parts[1].length() == 2) {
                 int row0 = gridRowToInt(parts[0].substring(0, 1));
                 int col0 = gridColToInt(parts[0].substring(1, 2));
@@ -178,55 +165,42 @@ public class Utils {
                 .limit(Math.abs(end - start) + 1);
     }
 
-    public static <T extends Collection<ItemStack>> T collated(
-            Iterable<ItemStack> iterable, Supplier<T> collSupp) {
-        Map<Equivalence.Wrapper<ItemStack>, List<ItemStack>> mapping =
-                Streams.stream(iterable)
-                        .collect(
-                                Collectors.groupingBy(STACKABLE::wrap, LinkedHashMap::new, Collectors.toList()));
-        return mapping.values().stream()
-                .flatMap(Collection::stream)
-                .collect(Collectors.toCollection(collSupp));
-    }
-
-    /**
-     * The {@code Set<Slot>} values' iterators are guaranteed to be {@code ListIterator}s.
-     */
-    public static Map<Equivalence.Wrapper<ItemStack>, Set<Slot>> gatheredSlots(
-            Iterable<Slot> iterable) {
+    public static Map<Equivalence.Wrapper<ItemStack>, Set<Slot>> gatheredSlots(Iterable<Slot> iterable) {
         return Streams.stream(iterable)
-                .collect(
-                        Collectors.groupingBy(
-                                sl -> STACKABLE.wrap(sl.getItem().copy()), // @#*! itemstack mutability
-                                LinkedHashMap::new,
-                                Collectors.toCollection(ObjectLinkedOpenHashSet::new)));
+                .collect(Collectors.groupingBy(
+                        slot -> STACKABLE.wrap(slot.getItem().copy()),
+                        LinkedHashMap::new,
+                        Collectors.toCollection(ObjectLinkedOpenHashSet::new)));
     }
 
     public static List<ItemStack> condensed(Iterable<ItemStack> iterable) {
-        List<ItemStack> coll = collated(iterable, ArrayList::new);
-        // TODO special handling for Nether Chests-esque mods?
-        ItemStackHandler stackBuffer = new ItemStackHandler(coll.size()) {
-            @Override
-            public int getSlotLimit(int slot) {
-                return Integer.MAX_VALUE;
-            }
-        };
-        int index = 0;
-        for (ItemStack stack : coll) {
-            stack = stack.copy();
-            while (!(stack = stackBuffer.insertItem(index, stack, false)).isEmpty()) {
-                ++index;
+        Map<Equivalence.Wrapper<ItemStack>, List<ItemStack>> byType = Streams.stream(iterable)
+                .collect(Collectors.groupingBy(STACKABLE::wrap, LinkedHashMap::new, Collectors.toList()));
+        List<ItemStack> result = new ArrayList<>();
+        for (List<ItemStack> group : byType.values()) {
+            ItemStack open = ItemStack.EMPTY;
+            for (ItemStack stack : group) {
+                ItemStack remaining = stack.copy();
+                if (!open.isEmpty()) {
+                    int moved = Math.min(remaining.getCount(), open.getMaxStackSize() - open.getCount());
+                    open.grow(moved);
+                    remaining.shrink(moved);
+                }
+                while (!remaining.isEmpty()) {
+                    open = remaining.split(remaining.getMaxStackSize());
+                    result.add(open);
+                }
             }
         }
-        return IntStream.range(0, stackBuffer.getSlots())
-                .mapToObj(stackBuffer::getStackInSlot)
-                .filter(is -> !is.isEmpty())
-                .collect(Collectors.toCollection(ArrayList::new));
+        return result;
     }
 
     public static boolean isPlayerSlot(Slot slot) {
         if (slot.container instanceof Inventory) {
             return true;
+        }
+        if (slot instanceof ResourceHandlerSlot resourceSlot) {
+            return resourceSlot.getResourceHandler() instanceof PlayerInventoryWrapper;
         }
         if (slot instanceof SlotItemHandler handlerSlot) {
             IItemHandler handler = handlerSlot.getItemHandler();

@@ -2,8 +2,9 @@ package invtweaks.config;
 
 import com.electronwill.nightconfig.core.CommentedConfig;
 import invtweaks.InvTweaksMod;
+import net.minecraft.core.component.DataComponents;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.ResourceLocation;
+import net.minecraft.resources.Identifier;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -18,12 +19,12 @@ public class Category {
     private final List<String> spec;
     private final List<List<Predicate<ItemStack>>> compiledSpec = new ArrayList<>();
 
-    public Category(List<String> spec) {
-        this.spec = spec;
+    public Category(List<? extends String> spec) {
+        this.spec = List.copyOf(spec);
         for (String subspec : spec) {
             List<Predicate<ItemStack>> compiledSubspec = new ArrayList<>();
             for (String clause : subspec.split("\\s*;\\s*")) {
-                compileClause(clause).ifPresent(compiledSubspec::add);
+                compiledSubspec.add(compileClause(clause).orElse(stack -> false));
             }
             compiledSpec.add(compiledSubspec);
         }
@@ -41,9 +42,9 @@ public class Category {
         String[] parts = clause.split(":", 2);
         String argument = parts.length > 1 ? parts[1] : "";
         if (parts[0].equals("/tag")) {
-            ResourceLocation tagId = ResourceLocation.tryParse(argument);
+            Identifier tagId = Identifier.tryParse(argument);
             if (tagId == null) {
-                InvTweaksMod.LOGGER.warn("Invalid tag id, ignoring clause: {}", clause);
+                InvTweaksMod.LOGGER.warn("Invalid tag id, the spec element containing it matches nothing: {}", clause);
                 return Optional.empty();
             }
             TagKey<Item> itemKey = TagKey.create(BuiltInRegistries.ITEM.key(), tagId);
@@ -53,7 +54,7 @@ public class Category {
                     stack.getItem() instanceof BlockItem blockItem
                             && blockItem.getBlock().defaultBlockState().is(blockKey))
             );
-        } else if (parts[0].equals("/instanceof") || parts[0].equals("/class")) { // use this for e.g. pickaxes
+        } else if (parts[0].equals("/instanceof") || parts[0].equals("/class")) {
             try {
                 Class<?> clazz = Class.forName(argument);
                 if (parts[0].equals("/instanceof")) {
@@ -62,22 +63,21 @@ public class Category {
                     return Optional.of(st -> st.getItem().getClass().equals(clazz));
                 }
             } catch (ClassNotFoundException | LinkageError e) {
-                InvTweaksMod.LOGGER.warn("Class not found, ignoring clause: {}", clause);
+                InvTweaksMod.LOGGER.warn("Class not found, the spec element containing it matches nothing: {}", clause);
                 return Optional.empty();
             }
         } else if (parts[0].equals("/isFood")) {
-            return Optional.of(stack -> stack.getFoodProperties(null) != null);
-        } else { // default to standard item checking
-            ResourceLocation itemId = ResourceLocation.tryParse(clause);
+            return Optional.of(stack -> stack.has(DataComponents.FOOD));
+        } else {
+            Identifier itemId = Identifier.tryParse(clause);
             if (itemId == null) {
-                InvTweaksMod.LOGGER.warn("Invalid item id, ignoring clause: {}", clause);
+                InvTweaksMod.LOGGER.warn("Invalid item id, the spec element containing it matches nothing: {}", clause);
                 return Optional.empty();
             }
             return Optional.of(st -> itemId.equals(BuiltInRegistries.ITEM.getKey(st.getItem())));
         }
     }
 
-    // returns an index for sorting within a category
     public int checkStack(ItemStack stack) {
         return IntStream.range(0, compiledSpec.size())
                 .filter(idx -> compiledSpec.get(idx).stream().allMatch(pr -> pr.test(stack)))

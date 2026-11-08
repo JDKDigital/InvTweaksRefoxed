@@ -9,11 +9,10 @@ import net.minecraft.client.multiplayer.MultiPlayerGameMode;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.entity.player.Player;
-import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.ContainerInput;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -63,7 +62,7 @@ public class QuickStack {
         return player.containerMenu.slots.stream()
                 .filter(Utils::isPlayerSlot)
                 .filter(slot -> 0 <= slot.getSlotIndex() && slot.getSlotIndex() < Inventory.INVENTORY_SIZE)
-                .filter(slot -> Collections.binarySearch(lockedSlots, slot.getSlotIndex()) < 0)
+                .filter(slot -> !Sorting.isLocked(lockedSlots, slot.getSlotIndex()))
                 .filter(Slot::isActive)
                 .toList();
     }
@@ -106,11 +105,11 @@ public class QuickStack {
                 if (!source.hasItem()) {
                     continue;
                 }
-                gameMode.handleInventoryMouseClick(containerId, source.index, 0, ClickType.PICKUP, player);
+                gameMode.handleContainerInput(containerId, source.index, 0, ContainerInput.PICKUP, player);
                 clickInto(player, gameMode, containerId, targets, true);
                 clickInto(player, gameMode, containerId, targets, false);
                 if (!player.containerMenu.getCarried().isEmpty()) {
-                    gameMode.handleInventoryMouseClick(containerId, source.index, 0, ClickType.PICKUP, player);
+                    gameMode.handleContainerInput(containerId, source.index, 0, ContainerInput.PICKUP, player);
                 }
             }
         }
@@ -129,7 +128,7 @@ public class QuickStack {
                         ? ItemStack.isSameItemSameComponents(present, carried) && present.getCount() < target.getMaxStackSize(carried)
                         : present.isEmpty();
                 if (accepts) {
-                    gameMode.handleInventoryMouseClick(containerId, target.index, 0, ClickType.PICKUP, player);
+                    gameMode.handleContainerInput(containerId, target.index, 0, ContainerInput.PICKUP, player);
                 }
             }
         }
