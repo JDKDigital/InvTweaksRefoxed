@@ -31,11 +31,12 @@ import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.phys.BlockHitResult;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.bus.api.SubscribeEvent;
+import net.neoforged.fml.ModList;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.event.RegisterCommandsEvent;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -74,9 +75,11 @@ public final class TestCommands {
         SCENARIOS.put("sort_name", new Scenario(
                 player -> openChest(player, false),
                 player -> expectChest(player, List.of("minecraft:apple x8", "minecraft:bread x1", "minecraft:diamond x2", "minecraft:oak_planks x4", "minecraft:stone x1"))));
-        SCENARIOS.put("sort_mod", new Scenario(
-                player -> openChest(player, true),
-                player -> expectChest(player, List.of("laserio:laser_node x1", "minecraft:apple x8", "minecraft:bread x1", "minecraft:diamond x2", "minecraft:oak_planks x4", "minecraft:stone x1", "refinedstorage:silicon x1"))));
+        if (hasModdedItems()) {
+            SCENARIOS.put("sort_mod", new Scenario(
+                    player -> openChest(player, true),
+                    player -> expectChest(player, List.of("laserio:laser_node x1", "minecraft:apple x8", "minecraft:bread x1", "minecraft:diamond x2", "minecraft:oak_planks x4", "minecraft:stone x1", "refinedstorage:silicon x1"))));
+        }
         SCENARIOS.put("sort_creative", new Scenario(
                 player -> openChest(player, false),
                 player -> expectChest(player, List.of("minecraft:oak_planks x4", "minecraft:stone x1", "minecraft:apple x8", "minecraft:bread x1", "minecraft:diamond x2"))));
@@ -94,6 +97,14 @@ public final class TestCommands {
         SCENARIOS.put("throw_all", new Scenario(TestCommands::setupThrowAll, TestCommands::verifyThrowAll));
         SCENARIOS.put("refill", new Scenario(TestCommands::setupRefill, player -> verifyRefill(player, true)));
         SCENARIOS.put("refill_exclude", new Scenario(TestCommands::setupRefill, player -> verifyRefill(player, false)));
+    }
+
+    public static boolean hasModdedItems() {
+        return hasLaserIO() && ModList.get().isLoaded("refinedstorage");
+    }
+
+    public static boolean hasLaserIO() {
+        return ModList.get().isLoaded("laserio");
     }
 
     @SubscribeEvent

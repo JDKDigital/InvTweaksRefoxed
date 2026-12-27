@@ -35,14 +35,14 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.fml.event.config.ModConfigEvent;
-import net.neoforged.neoforge.client.event.RenderGuiLayerEvent;
+import net.neoforged.neoforge.client.event.RenderHudLayerEvent;
 import net.neoforged.neoforge.client.event.ScreenEvent;
-import net.neoforged.neoforge.client.gui.VanillaGuiLayers;
+import net.neoforged.neoforge.client.gui.VanillaHudLayers;
 import net.neoforged.neoforge.client.network.ClientPacketDistributor;
 import net.neoforged.neoforge.event.entity.EntityJoinLevelEvent;
 import net.neoforged.neoforge.event.tick.PlayerTickEvent;
 
-import javax.annotation.Nullable;
+import org.jspecify.annotations.Nullable;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.Comparator;
@@ -83,7 +83,7 @@ public class ClientEvents {
     }
 
     private static void requestSortFromInput(boolean isPlayer, String screenClass) {
-        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK, 1.0F));
+        Minecraft.getInstance().getSoundManager().play(SimpleSoundInstance.forUI(SoundEvents.UI_BUTTON_CLICK));
         requestSort(isPlayer, screenClass);
     }
 
@@ -221,7 +221,7 @@ public class ClientEvents {
         String screenClass = screen.getClass().getName();
         KeyEvent keyEvent = event.getKeyEvent();
         InputConstants.Key key = InputConstants.getKey(keyEvent);
-        Slot hovered = screen.getHoveredSlot();
+        Slot hovered = screen.getRawHoveredSlot();
 
         if (InvTweaksConfig.isThrowAllEnabled()
                 && !ThrowAll.isHandledElsewhere()
@@ -255,7 +255,7 @@ public class ClientEvents {
         if (!KeyMappings.SORT_EITHER.getKeyConflictContext().isActive() || !KeyMappings.SORT_EITHER.matchesMouse(event.getMouseButtonEvent())) {
             return;
         }
-        Slot slot = screen.getHoveredSlot();
+        Slot slot = screen.getRawHoveredSlot();
         if (slot == null) {
             return;
         }
@@ -271,8 +271,8 @@ public class ClientEvents {
     }
 
     @SubscribeEvent
-    public static void renderOverlay(RenderGuiLayerEvent.Post event) {
-        if (!event.getName().equals(VanillaGuiLayers.HOTBAR) || !InvTweaksConfig.isQuickViewEnabled()) {
+    public static void renderOverlay(RenderHudLayerEvent.Post event) {
+        if (!event.getName().equals(VanillaHudLayers.HOTBAR) || !InvTweaksConfig.isQuickViewEnabled()) {
             return;
         }
         Minecraft minecraft = Minecraft.getInstance();

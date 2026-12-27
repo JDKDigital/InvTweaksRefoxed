@@ -4,7 +4,7 @@ plugins {
     id 'idea'
     id 'maven-publish'
     id 'org.gradle.crypto.checksum' version '1.4.0'
-    id 'net.neoforged.moddev' version '2.0.141'
+    id 'net.neoforged.moddev' version '2.0.151'
 }
 
 tasks.named('wrapper', Wrapper).configure {
@@ -34,7 +34,7 @@ base {
     archivesName = mod_id
 }
 
-// Mojang ships Java 21 to end users starting in 1.20.5, so mods should target Java 21.
+// Minecraft 26.4 runs on Java 25.
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 sourceSets {
@@ -158,11 +158,8 @@ configurations {
 dependencies {
     compileOnly "mezz.jei:jei-${minecraft_version}-neoforge-api:${jei_version}"
     localRuntime "mezz.jei:jei-${minecraft_version}-neoforge:${jei_version}"
-    localRuntime "curse.maven:refined-storage-243076:8211383"
-    localRuntime "curse.maven:laserio-626839:8030110"
-    localRuntime "curse.maven:just-dire-things-1002348:8251776"
-    localRuntime "curse.maven:forbidden-arcanus-309858:9302358"
-    localRuntime "curse.maven:valhelsia-core-416935:7916512"
+    // The mod compatibility scenarios need Refined Storage and Laser IO. Their 26.1.2 builds do not load on 26.4.1,
+    // so add them back here as localRuntime "curse.maven:<slug>-<project>:<file>" once they are updated.
 }
 
 tasks.withType(ProcessResources).configureEach {

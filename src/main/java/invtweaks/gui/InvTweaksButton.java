@@ -2,7 +2,7 @@ package invtweaks.gui;
 
 import invtweaks.InvTweaksMod;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.renderer.RenderPipelines;
+import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.neoforged.neoforge.client.gui.widget.ExtendedButton;
@@ -21,8 +21,8 @@ public class InvTweaksButton extends ExtendedButton {
     }
 
     @Override
-    public void extractContents(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTicks) {
-        graphics.blit(RenderPipelines.GUI_TEXTURED, button, getX(), getY(), textureX(), ty + (isHovered() ? 16 : 0), 14, 16, 256, 256);
+    public void extractContents(GuiGraphicsExtractor graphics) {
+        graphics.blit(GuiPipeline.TEXTURED, button, getX(), getY(), textureX(), ty + (isHovered() ? 16 : 0), 14, 16, 256, 256);
     }
 
     protected int textureX() {

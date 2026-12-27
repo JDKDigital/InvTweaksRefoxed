@@ -9,7 +9,6 @@ import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.RegisterKeyMappingsEvent;
 import net.neoforged.neoforge.client.settings.KeyConflictContext;
-import org.lwjgl.glfw.GLFW;
 
 @EventBusSubscriber(modid = InvTweaksMod.MODID, value = Dist.CLIENT)
 public class KeyMappings {
@@ -19,13 +18,13 @@ public class KeyMappings {
     public static final KeyMapping.Category KEY_CATEGORY = new KeyMapping.Category(Identifier.fromNamespaceAndPath(InvTweaksMod.MODID, InvTweaksMod.MODID));
 
     public static final KeyMapping SORT_PLAYER = new KeyMapping("key.invtweaks_sort_player.desc",
-            KeyConflictContext.GUI, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_BACKSLASH, KEY_CATEGORY);
+            KeyConflictContext.GUI, InputConstants.Type.KEYBOARD, InputConstants.KEY_BACKSLASH, KEY_CATEGORY);
 
     public static final KeyMapping SORT_INVENTORY = new KeyMapping("key.invtweaks_sort_inventory.desc",
-            KeyConflictContext.GUI, InputConstants.Type.KEYSYM, GLFW.GLFW_KEY_GRAVE_ACCENT, KEY_CATEGORY);
+            KeyConflictContext.GUI, InputConstants.Type.KEYBOARD, InputConstants.KEY_GRAVE, KEY_CATEGORY);
 
     public static final KeyMapping SORT_EITHER = new KeyMapping("key.invtweaks_sort_either.desc",
-            KeyConflictContext.GUI, InputConstants.Type.MOUSE, GLFW.GLFW_MOUSE_BUTTON_MIDDLE, KEY_CATEGORY);
+            KeyConflictContext.GUI, InputConstants.Type.MOUSE, InputConstants.MOUSE_BUTTON_MIDDLE, KEY_CATEGORY);
 
     @SubscribeEvent
     public static void registerKeyMappings(final RegisterKeyMappingsEvent event) {

@@ -8,11 +8,6 @@ import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.entity.player.Inventory;
 import net.minecraft.world.inventory.Slot;
 import net.minecraft.world.item.ItemStack;
-import net.neoforged.neoforge.items.IItemHandler;
-import net.neoforged.neoforge.items.SlotItemHandler;
-import net.neoforged.neoforge.items.wrapper.InvWrapper;
-import net.neoforged.neoforge.items.wrapper.PlayerInvWrapper;
-import net.neoforged.neoforge.items.wrapper.PlayerMainInvWrapper;
 import net.neoforged.neoforge.transfer.item.PlayerInventoryWrapper;
 import net.neoforged.neoforge.transfer.item.ResourceHandlerSlot;
 
@@ -201,12 +196,6 @@ public class Utils {
         }
         if (slot instanceof ResourceHandlerSlot resourceSlot) {
             return resourceSlot.getResourceHandler() instanceof PlayerInventoryWrapper;
-        }
-        if (slot instanceof SlotItemHandler handlerSlot) {
-            IItemHandler handler = handlerSlot.getItemHandler();
-            return handler instanceof PlayerMainInvWrapper
-                    || handler instanceof PlayerInvWrapper
-                    || (handler instanceof InvWrapper invWrapper && invWrapper.getInv() instanceof Inventory);
         }
         return false;
     }

@@ -9,6 +9,6 @@ description = "Dev-only test harness for Inventory Tweaks"
 [[dependencies.invtweakstest]]
 modId = "neoforge"
 type = "required"
-versionRange = "[26.1,)"
+versionRange = "[26.4.1,)"
 ordering = "NONE"
 side = "BOTH"

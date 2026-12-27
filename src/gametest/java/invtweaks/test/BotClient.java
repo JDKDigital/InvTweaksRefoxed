@@ -1,5 +1,6 @@
 package invtweaks.test;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import invtweaks.config.InvTweaksConfig;
 import invtweaks.config.SortOrder;
 import invtweaks.gui.InvTweaksButtonQuickStack;
@@ -30,12 +31,10 @@ import java.util.List;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
 
-import org.lwjgl.glfw.GLFW;
-
 @EventBusSubscriber(modid = InvTweaksTestMod.MODID, value = Dist.CLIENT)
 public final class BotClient {
     static final boolean ENABLED = Boolean.getBoolean("ittest.bot");
-    private static final KeyEvent PRESS = new KeyEvent(GLFW.GLFW_KEY_ENTER, 0, 0);
+    private static final KeyEvent PRESS = new KeyEvent(InputConstants.KEY_RETURN, 0, 0, false);
     private static final boolean CLIENT_ONLY = Boolean.getBoolean("ittest.clientOnly");
     private static final int JOIN_TICKS = 100;
     private static final int ANSWER_TICKS = 1200;
@@ -108,7 +107,11 @@ public final class BotClient {
             return true;
         }, "server_mod"));
         containerSort(steps, "sort_name", SortOrder.NAME);
-        containerSort(steps, "sort_mod", SortOrder.MOD);
+        if (TestCommands.hasModdedItems()) {
+            containerSort(steps, "sort_mod", SortOrder.MOD);
+        } else {
+            steps.add(command("ittest client sort_mod info skipped, Laser IO and Refined Storage are not loaded", 5));
+        }
         steps.add(new Step(5, (mc, player) -> reportSearch(player, "creative_search_before", true), "creative_search_before"));
         containerSort(steps, "sort_creative", SortOrder.CREATIVE);
         steps.add(new Step(5, (mc, player) -> reportSearch(player, "creative_search", false), "creative_search"));
@@ -121,10 +124,14 @@ public final class BotClient {
         steps.add(new Step(20, pressQuickStack(true), "quick_stack"));
         steps.add(command("ittest verify quick_stack", 5));
 
-        steps.add(command("ittest setup laserio_player_sort", 10));
-        steps.add(new Step(10, awaitScreen(screen -> screen.getClass().getName().startsWith("com.direwolf20.laserio")), "laserio_player_sort"));
-        steps.add(new Step(20, pressSort(true), "laserio_player_sort"));
-        steps.add(command("ittest verify laserio_player_sort", 5));
+        if (TestCommands.hasLaserIO()) {
+            steps.add(command("ittest setup laserio_player_sort", 10));
+            steps.add(new Step(10, awaitScreen(screen -> screen.getClass().getName().startsWith("com.direwolf20.laserio")), "laserio_player_sort"));
+            steps.add(new Step(20, pressSort(true), "laserio_player_sort"));
+            steps.add(command("ittest verify laserio_player_sort", 5));
+        } else {
+            steps.add(command("ittest client laserio_player_sort info skipped, Laser IO is not loaded", 5));
+        }
 
         steps.add(command("ittest setup throw_all", 15));
         steps.add(new Step(15, BotClient::throwAll, "throw_all"));
@@ -166,7 +173,7 @@ public final class BotClient {
     }
 
     private static boolean useHeldItem(Minecraft mc, LocalPlayer player) {
-        if (mc.screen != null || mc.gameMode == null || !player.getMainHandItem().is(Items.SNOWBALL)) {
+        if (mc.gui.screen() != null || mc.gameMode == null || !player.getMainHandItem().is(Items.SNOWBALL)) {
             return false;
         }
         mc.gameMode.useItem(player, InteractionHand.MAIN_HAND);
@@ -174,12 +181,12 @@ public final class BotClient {
     }
 
     private static Action awaitScreen(Predicate<Screen> test) {
-        return (mc, player) -> mc.screen != null && test.test(mc.screen);
+        return (mc, player) -> mc.gui.screen() != null && test.test(mc.gui.screen());
     }
 
     private static Action pressSort(boolean playerSide) {
         return (mc, player) -> {
-            if (!(mc.screen instanceof AbstractContainerScreen<?> screen)) {
+            if (!(mc.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
                 return false;
             }
             List<InvTweaksButtonSort> buttons = screen.children().stream()
@@ -196,7 +203,7 @@ public final class BotClient {
 
     private static Action pressQuickStack(boolean towardsContainer) {
         return (mc, player) -> {
-            if (!(mc.screen instanceof AbstractContainerScreen<?> screen)) {
+            if (!(mc.gui.screen() instanceof AbstractContainerScreen<?> screen)) {
                 return false;
             }
             return screen.children().stream()
@@ -212,7 +219,7 @@ public final class BotClient {
     }
 
     private static boolean throwAll(Minecraft mc, LocalPlayer player) {
-        if (mc.screen != null) {
+        if (mc.gui.screen() != null) {
             return false;
         }
         Slot slot = player.inventoryMenu.slots.stream()

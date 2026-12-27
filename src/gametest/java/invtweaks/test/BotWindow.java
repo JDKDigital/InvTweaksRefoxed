@@ -5,7 +5,7 @@ import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.SubscribeEvent;
 import net.neoforged.fml.common.EventBusSubscriber;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
-import org.lwjgl.glfw.GLFW;
+import org.lwjgl.sdl.SDLVideo;
 
 @EventBusSubscriber(modid = InvTweaksTestMod.MODID, value = Dist.CLIENT)
 public final class BotWindow {
@@ -18,7 +18,7 @@ public final class BotWindow {
         }
         Minecraft mc = Minecraft.getInstance();
         if (mc.getWindow() != null) {
-            GLFW.glfwIconifyWindow(mc.getWindow().handle());
+            SDLVideo.SDL_MinimizeWindow(mc.getWindow().handle());
             minimized = true;
         }
     }

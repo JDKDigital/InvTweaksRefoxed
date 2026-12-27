@@ -7,10 +7,7 @@ import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.runtime.IJeiRuntime;
 import net.minecraft.resources.Identifier;
 
-import javax.annotation.ParametersAreNonnullByDefault;
-
 @JeiPlugin
-@ParametersAreNonnullByDefault
 public class InvTweaksJEI implements IModPlugin {
     public static final Identifier UID = Identifier.fromNamespaceAndPath(InvTweaksMod.MODID, "jei_plugin");
 
@@ -21,6 +18,6 @@ public class InvTweaksJEI implements IModPlugin {
 
     @Override
     public void onRuntimeAvailable(IJeiRuntime jeiRuntime) {
-        ClientEvents.setJEIKeyboardActiveFn(() -> jeiRuntime.getIngredientListOverlay().hasKeyboardFocus());
+        ClientEvents.setJEIKeyboardActiveFn(() -> jeiRuntime.getGuiRuntime().getIngredientListOverlay().hasKeyboardFocus());
     }
 }
