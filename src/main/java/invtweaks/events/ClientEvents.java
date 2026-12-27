@@ -160,8 +160,8 @@ public class ClientEvents {
         boolean hasPlayerSortButton = playerPlacement != null && InvTweaksConfig.isSortEnabled(true) && InvTweaksConfig.isButtonEnabled(true);
         if (hasPlayerSortButton) {
             event.addListener(new InvTweaksButtonSort(
-                    screen.getLeftPos() + playerPlacement.x + BUTTON_OFFSET,
-                    screen.getTopPos() + playerPlacement.y,
+                    screen, playerPlacement.x + BUTTON_OFFSET,
+                    playerPlacement.y,
                     btn -> requestSort(true, screenClass)));
         }
 
@@ -189,21 +189,21 @@ public class ClientEvents {
         if (InvTweaksConfig.isSortEnabled(false)) {
             screensWithExtSort.add(screen);
             if (hasButtonPosition && InvTweaksConfig.isButtonEnabled(false)) {
-                event.addListener(new InvTweaksButtonSort(screen.getLeftPos() + x, screen.getTopPos() + y, btn -> requestSort(false, screenClass)));
+                event.addListener(new InvTweaksButtonSort(screen, x, y, btn -> requestSort(false, screenClass)));
                 hasExtSortButton = true;
             }
         }
 
         if (hasButtonPosition && InvTweaksConfig.isQuickStackEnabled()) {
             event.addListener(new InvTweaksButtonQuickStack(
-                    screen.getLeftPos() + x,
-                    screen.getTopPos() + y + (hasExtSortButton ? BUTTON_SPACING : 0),
+                    screen, x,
+                    y + (hasExtSortButton ? BUTTON_SPACING : 0),
                     false,
                     btn -> requestQuickStack(false, screenClass)));
             if (playerPlacement != null) {
                 event.addListener(new InvTweaksButtonQuickStack(
-                        screen.getLeftPos() + playerPlacement.x + BUTTON_OFFSET,
-                        screen.getTopPos() + playerPlacement.y + (hasPlayerSortButton ? BUTTON_SPACING : 0),
+                        screen, playerPlacement.x + BUTTON_OFFSET,
+                        playerPlacement.y + (hasPlayerSortButton ? BUTTON_SPACING : 0),
                         true,
                         btn -> requestQuickStack(true, screenClass)));
             }
